@@ -1,4 +1,3 @@
-import { createClient } from "@libsql/client";
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import {
@@ -20,7 +19,7 @@ export function isDbConfigured() {
   return Boolean((process.env.TURSO_AUTH_TOKEN || "").trim());
 }
 
-export function getDb() {
+export async function getDb() {
   const url = (process.env.TURSO_DATABASE_URL || "").trim();
   if (!isDbConfigured()) {
     const err = new Error("Database not configured");
@@ -33,12 +32,14 @@ export function getDb() {
   }
 
   if (url.startsWith("file:")) {
+    const { createClient } = await import("@libsql/client");
     const filePath = url.slice(5);
     if (filePath && filePath !== ":memory:") {
       mkdirSync(dirname(resolve(filePath)), { recursive: true });
     }
     clientInstance = createClient({ url });
   } else {
+    const { createClient } = await import("@libsql/client/web");
     clientInstance = createClient({
       url,
       authToken: (process.env.TURSO_AUTH_TOKEN || "").trim()
@@ -50,7 +51,7 @@ export function getDb() {
 }
 
 export async function ensureDatabase() {
-  const db = getDb();
+  const db = await getDb();
   if (!schemaReadyPromise) {
     schemaReadyPromise = initSchemaAndSeed(db).catch((err) => {
       schemaReadyPromise = null;

@@ -20,7 +20,7 @@ for (const file of [".env.local", ".env"]) {
 }
 
 const force = process.argv.includes("--force");
-const db = getDb();
+const db = await getDb();
 await initSchemaAndSeed(db, { forceSeed: force });
 console.log(force ? "Database schema & seed berhasil di-reset ke data default." : "Database schema & initial seed selesai.");
 process.exit(0);
