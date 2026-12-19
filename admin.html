@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="color-scheme" content="dark">
+    <title>Admin Panel · PallxXx</title>
+    <link rel="icon" type="image/png" href="/assets/logo.png">
+    <link rel="stylesheet" href="/admin/admin.css">
+    <script src="/admin/admin.js" defer></script>
+  </head>
+  <body>
+    <div id="admin-toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- Login View -->
+    <main id="login-view" class="auth-shell" hidden>
+      <section class="auth-card glass" aria-labelledby="login-title">
+        <div class="auth-brand">
+          <img id="login-logo" src="/assets/logo.png" alt="" width="44" height="44">
+          <div>
+            <h1 id="login-title">Admin Panel</h1>
+            <p>PallxXx · sipall · GhostSec</p>
+          </div>
+        </div>
+
+        <div id="setup-warning" class="alert alert-warn" hidden></div>
+        <div id="login-error" class="alert alert-error" role="alert" hidden></div>
+
+        <form id="login-form" class="form-stack" autocomplete="off">
+          <div class="field">
+            <label for="admin-password">Password Admin</label>
+            <div class="pw-wrap">
+              <input
+                id="admin-password"
+                name="password"
+                type="password"
+                placeholder="Masukkan password admin"
+                autocomplete="current-password"
+                required
+              >
+              <button type="button" id="pw-toggle" class="icon-btn" aria-label="Tampilkan password">
+                Lihat
+              </button>
+            </div>
+          </div>
+          <button type="submit" id="login-submit" class="btn btn-primary btn-block">
+            Masuk ke Dashboard
+          </button>
+        </form>
+
+        <div class="auth-foot">
+          <a href="/" class="link-muted">← Kembali ke situs utama</a>
+        </div>
+      </section>
+    </main>
+
+    <!-- Dashboard View -->
+    <div id="dashboard-view" class="dash-shell" hidden>
+      <header class="dash-header">
+        <div class="dash-header-inner">
+          <a href="/" class="dash-brand" aria-label="Kembali ke situs utama">
+            <img id="dash-logo" src="/assets/logo.png" alt="" width="28" height="28">
+            <span>PallxXx Admin</span>
+          </a>
+          <div class="dash-header-actions">
+            <a href="/" class="btn btn-ghost btn-sm" target="_blank" rel="noopener noreferrer">
+              Lihat Situs
+            </a>
+            <button type="button" id="logout-btn" class="btn btn-danger-ghost btn-sm">
+              Keluar
+            </button>
+          </div>
+        </div>
+        <nav class="dash-tabs" aria-label="Bagian admin">
+          <button type="button" class="dash-tab active" data-admin-tab="projects" aria-current="page">
+            Projects
+          </button>
+          <button type="button" class="dash-tab" data-admin-tab="journal">
+            Journal
+          </button>
+          <button type="button" class="dash-tab dash-tab-ghost" data-admin-tab="ghostsec">
+            GhostSec
+          </button>
+          <button type="button" class="dash-tab" data-admin-tab="profile">
+            Profil &amp; Sosial
+          </button>
+        </nav>
+      </header>
+
+      <main class="dash-main">
+        <section id="panel-projects" class="dash-panel" aria-label="Kelola Proyek">
+          <div class="panel-head">
+            <div>
+              <h2>Projects</h2>
+              <p>Tambah, edit, atau hapus proyek yang tampil di carousel halaman Projects.</p>
+            </div>
+            <button type="button" id="new-project-btn" class="btn btn-primary">
+              + Tambah Proyek
+            </button>
+          </div>
+          <div id="projects-list" class="item-grid"></div>
+        </section>
+
+        <section id="panel-journal" class="dash-panel" aria-label="Kelola Journal" hidden>
+          <div class="panel-head">
+            <div>
+              <h2>Journal</h2>
+              <p>Tulis dan kelola artikel di tab Journal.</p>
+            </div>
+            <button type="button" id="new-journal-btn" class="btn btn-primary">
+              + Tambah Artikel
+            </button>
+          </div>
+          <div id="journal-list" class="item-grid"></div>
+        </section>
+
+        <section id="panel-ghostsec" class="dash-panel" aria-label="Edit Halaman GhostSec" hidden>
+          <div class="panel-head">
+            <div>
+              <h2>Halaman GhostSec</h2>
+              <p>Edit header, deskripsi, aksen warna, fitur/layanan, tombol link, dan galeri.</p>
+            </div>
+          </div>
+          <form id="ghostsec-form" class="card-form glass"></form>
+        </section>
+
+        <section id="panel-profile" class="dash-panel" aria-label="Edit Profil dan Sosial" hidden>
+          <div class="panel-head">
+            <div>
+              <h2>Profil &amp; Sosial</h2>
+              <p>Atur bio, nama rotasi home, Discord ID, invite server, email, dan link sosial.</p>
+            </div>
+          </div>
+          <form id="profile-form" class="card-form glass"></form>
+        </section>
+      </main>
+    </div>
+
+    <!-- Modal Editor / Confirm -->
+    <div id="editor-modal-root"></div>
+
+    <noscript>
+      <p style="padding:24px;color:#fff;font-family:system-ui,sans-serif">
+        Admin panel membutuhkan JavaScript aktif.
+      </p>
+    </noscript>
+  </body>
+</html>

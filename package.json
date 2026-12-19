@@ -1,0 +1,18 @@
+{
+  "name": "pall-portfolio",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Personal portfolio for PallxXx / sipall with GhostSec page, Turso database, Vercel serverless API, and secure admin panel.",
+  "type": "module",
+  "scripts": {
+    "seed": "node scripts/seed.mjs",
+    "hash-password": "node scripts/hash-password.mjs",
+    "test:api": "node scripts/verify-api.mjs"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.14.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
