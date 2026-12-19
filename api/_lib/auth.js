@@ -41,7 +41,7 @@ export function getAuthConfig() {
     return {
       configured: false,
       error:
-        "ADMIN_PASSWORD_HASH belum dikonfigurasi. Jalankan `npm run hash-password -- \"password\"` dan simpan di environment variable."
+        'ADMIN_PASSWORD_HASH belum dikonfigurasi. Jalankan `npm run hash-password -- "password"` dan simpan di environment variable.'
     };
   }
   if (sessionSecret.length < 24 || sessionSecret.startsWith("replace_with_")) {
@@ -91,11 +91,57 @@ export function safeEqualString(a, b) {
   return timingSafeEqual(bufA, bufB);
 }
 
+export function hashRateLimitKey(req, scope = "public") {
+  const secret = (process.env.SESSION_SECRET || "pall-fallback-rl-salt").trim();
+  const ip = getClientIp(req);
+  return createHmac("sha256", secret).update(`${scope}:${ip}`).digest("hex");
+}
+
+export async function checkAndBumpPublicRateLimit(db, req, { scope, max = 5, windowMs = 600_000 }) {
+  const key = hashRateLimitKey(req, `pub:${scope}`);
+  const now = Date.now();
+  const res = await db.execute({
+    sql: "SELECT attempts, window_start, locked_until FROM auth_rate_limits WHERE ip_hash = ?",
+    args: [key]
+  });
+  const row = res.rows[0];
+  let attempts = 0;
+  let windowStart = now;
+
+  if (row) {
+    const lockedUntil = Number(row.locked_until || 0);
+    if (lockedUntil > now) {
+      return {
+        allowed: false,
+        retryAfterSeconds: Math.max(1, Math.ceil((lockedUntil - now) / 1000))
+      };
+    }
+    if (now - Number(row.window_start || 0) <= windowMs) {
+      attempts = Number(row.attempts || 0);
+      windowStart = Number(row.window_start);
+    }
+  }
+
+  attempts += 1;
+  const lockedUntil = attempts > max ? now + windowMs : 0;
+  await db.execute({
+    sql: `INSERT OR REPLACE INTO auth_rate_limits (ip_hash, attempts, window_start, locked_until)
+          VALUES (?, ?, ?, ?)`,
+    args: [key, attempts, windowStart, lockedUntil]
+  });
+
+  if (lockedUntil > now) {
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(1, Math.ceil((lockedUntil - now) / 1000))
+    };
+  }
+  return { allowed: true };
+}
+
 export function issuePreLoginCsrf(req, res) {
   const cfg = getAuthConfig();
-  if (!cfg.configured) {
-    return null;
-  }
+  if (!cfg.configured) return null;
   const nonce = randomBytes(24).toString("base64url");
   const ts = String(Date.now());
   const payload = `${nonce}.${ts}`;
@@ -123,7 +169,6 @@ export function verifyPreLoginCsrf(req) {
   const [nonce, tsStr, sig] = parts;
   const ts = Number(tsStr);
   if (!nonce || !Number.isFinite(ts)) return false;
-  // Valid for 1 hour
   if (Date.now() - ts > 3600 * 1000 || ts > Date.now() + 60_000) return false;
 
   const expectedSig = hmacSign(cfg.sessionSecret, `precsrf:${nonce}.${tsStr}`);
@@ -171,7 +216,6 @@ export async function createAdminSession(req, res) {
   const tokenHash = sha256Hex(token);
   const csrfToken = randomBytes(24).toString("base64url");
 
-  // Clean expired sessions opportunistically
   await db.execute({
     sql: "DELETE FROM admin_sessions WHERE expires_at <= ?",
     args: [now]
@@ -233,11 +277,42 @@ export async function destroyAdminSession(req, res) {
         args: [sha256Hex(token)]
       });
     } catch {
-      // still clear cookies
+      /* ignore */
     }
   }
   clearCookie(res, req, SESSION_COOKIE);
   clearCookie(res, req, PRE_CSRF_COOKIE);
+}
+
+export async function destroyAllAdminSessions(res, req) {
+  const db = await ensureDatabase();
+  await db.execute("DELETE FROM admin_sessions");
+  clearCookie(res, req, SESSION_COOKIE);
+  clearCookie(res, req, PRE_CSRF_COOKIE);
+}
+
+export async function getTotpState(db) {
+  const envSecret = (process.env.ADMIN_TOTP_SECRET || "").trim();
+  const res = await db.execute("SELECT totp_enabled, totp_secret FROM auth_settings WHERE id = 1");
+  const row = res.rows[0];
+  if (row) {
+    return {
+      enabled: Number(row.totp_enabled || 0) !== 0,
+      secret: String(row.totp_secret || "") || envSecret
+    };
+  }
+  return {
+    enabled: Boolean(envSecret),
+    secret: envSecret
+  };
+}
+
+export async function saveTotpState(db, { enabled, secret }) {
+  await db.execute({
+    sql: `INSERT OR REPLACE INTO auth_settings (id, totp_enabled, totp_secret, updated_at)
+          VALUES (1, ?, ?, ?)`,
+    args: [enabled ? 1 : 0, String(secret || ""), new Date().toISOString()]
+  });
 }
 
 export async function requireAdmin(req, res, { checkCsrf = true } = {}) {

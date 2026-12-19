@@ -1,3 +1,4 @@
+import { logAudit } from "./_lib/audit.js";
 import { requireAdmin } from "./_lib/auth.js";
 import { ensureDatabase, mapProjectRow } from "./_lib/db.js";
 import { getQuery, handleApiError, readJsonBody, sendJson } from "./_lib/http.js";
@@ -52,28 +53,14 @@ export default async function handler(req, res) {
           created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         args: [
-          d.id,
-          d.title,
-          d.url,
-          d.sourceUrl,
-          d.date,
-          d.metric,
-          d.metricLabel,
-          d.image,
-          d.description,
-          JSON.stringify(d.stats),
-          JSON.stringify(d.moreStats),
-          JSON.stringify(d.tags),
-          d.sortOrder,
-          now,
-          now
+          d.id, d.title, d.url, d.sourceUrl, d.date, d.metric, d.metricLabel, d.image,
+          d.description, JSON.stringify(d.stats), JSON.stringify(d.moreStats),
+          JSON.stringify(d.tags), d.sortOrder, now, now
         ]
       });
 
-      const created = await db.execute({
-        sql: "SELECT * FROM projects WHERE id = ?",
-        args: [d.id]
-      });
+      await logAudit(db, { action: "create", entity: "project", entityId: d.id, details: d.title });
+      const created = await db.execute({ sql: "SELECT * FROM projects WHERE id = ?", args: [d.id] });
       return sendJson(res, 201, { project: mapProjectRow(created.rows[0]) });
     }
 
@@ -92,19 +79,13 @@ export default async function handler(req, res) {
 
       const d = check.data;
       const db = await ensureDatabase();
-      const existing = await db.execute({
-        sql: "SELECT id FROM projects WHERE id = ?",
-        args: [targetId]
-      });
+      const existing = await db.execute({ sql: "SELECT id FROM projects WHERE id = ?", args: [targetId] });
       if (!existing.rows.length) {
         return sendJson(res, 404, { error: "Proyek tidak ditemukan." });
       }
 
       if (d.id !== targetId) {
-        const conflict = await db.execute({
-          sql: "SELECT id FROM projects WHERE id = ?",
-          args: [d.id]
-        });
+        const conflict = await db.execute({ sql: "SELECT id FROM projects WHERE id = ?", args: [d.id] });
         if (conflict.rows.length) {
           return sendJson(res, 409, { error: `ID "${d.id}" sudah dipakai proyek lain.` });
         }
@@ -118,28 +99,14 @@ export default async function handler(req, res) {
           more_stats_json = ?, tags_json = ?, sort_order = ?, updated_at = ?
         WHERE id = ?`,
         args: [
-          d.id,
-          d.title,
-          d.url,
-          d.sourceUrl,
-          d.date,
-          d.metric,
-          d.metricLabel,
-          d.image,
-          d.description,
-          JSON.stringify(d.stats),
-          JSON.stringify(d.moreStats),
-          JSON.stringify(d.tags),
-          d.sortOrder,
-          now,
-          targetId
+          d.id, d.title, d.url, d.sourceUrl, d.date, d.metric, d.metricLabel, d.image,
+          d.description, JSON.stringify(d.stats), JSON.stringify(d.moreStats),
+          JSON.stringify(d.tags), d.sortOrder, now, targetId
         ]
       });
 
-      const updated = await db.execute({
-        sql: "SELECT * FROM projects WHERE id = ?",
-        args: [d.id]
-      });
+      await logAudit(db, { action: "update", entity: "project", entityId: d.id, details: d.title });
+      const updated = await db.execute({ sql: "SELECT * FROM projects WHERE id = ?", args: [d.id] });
       return sendJson(res, 200, { project: mapProjectRow(updated.rows[0]) });
     }
 
@@ -148,22 +115,18 @@ export default async function handler(req, res) {
       if (!session) return;
 
       let body = {};
-      if (!query.id) {
-        body = await readJsonBody(req, 4096);
-      }
+      if (!query.id) body = await readJsonBody(req, 4096);
       const targetId = slugify(query.id || body.id || "");
       if (!isValidSlug(targetId)) {
         return sendJson(res, 400, { error: "ID proyek tidak valid." });
       }
 
       const db = await ensureDatabase();
-      const result = await db.execute({
-        sql: "DELETE FROM projects WHERE id = ?",
-        args: [targetId]
-      });
+      const result = await db.execute({ sql: "DELETE FROM projects WHERE id = ?", args: [targetId] });
       if (!result.rowsAffected) {
         return sendJson(res, 404, { error: "Proyek tidak ditemukan." });
       }
+      await logAudit(db, { action: "delete", entity: "project", entityId: targetId });
       return sendJson(res, 200, { deleted: true, id: targetId });
     }
 

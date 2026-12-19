@@ -1,209 +1,109 @@
-# PallxXx · sipall (with GhostSec & Admin Panel)
+# PallxXx · sipall Portfolio v2 + GhostSec
 
-Website portfolio bergaya dark glassmorphic milik **PallxXx / sipall** (`@vallxyc`), lengkap dengan sinkronisasi live Discord (Lanyard API), halaman khusus **GhostSec**, database serverless **Turso (LibSQL)**, Vercel Serverless Functions (`/api`), dan **Admin Panel (`/admin`)**.
-
----
-
-## Fitur Utama
-
-- **Identitas & Live Discord**
-  - Nama tampilan di halaman utama berganti otomatis setiap 3,5 detik antara **`PallxXx`** dan **`sipall`** dengan animasi fade + typing halus.
-  - Sinkronisasi live avatar, username (`@vallxyc`), display name (`sipall`), status (`online` / `idle` / `dnd` / `offline`), dan aktivitas dari Lanyard API (`1439528480692764845`), dengan fallback otomatis bila API gagal.
-  - Tombol server Discord (`https://discord.gg/HsMWT9pbny`) tersedia di halaman **Home** dan tab **More** (beserta kontak email `vallrzki@gmail.com`).
-- **Navbar Responsif dengan Logo**
-  - Logo di sisi kiri (`assets/logo.png`, fallback otomatis ke `assets/icon.png`), klik untuk kembali ke beranda.
-  - Menu: `home`, `music`, `projects`, `journal`, `GhostSec`, `more`.
-  - Desktop: navbar horizontal sticky dengan efek blur glass.
-  - Mobile: tombol hamburger + drawer glass tanpa overflow.
-  - Mendukung navigasi keyboard (`ArrowLeft`/`ArrowRight`/`ArrowUp`/`ArrowDown`/`Home`/`End`/`Escape`) dan atribut aksesibilitas (`aria-current`, `aria-expanded`, `aria-label`, skip link).
-- **Halaman GhostSec (`/ ?tab=ghostsec`)**
-  - Halaman/tab khusus dengan aksen merah gelap yang selaras dengan tema dark.
-  - Header (nama & tagline), deskripsi, fitur/layanan, tombol link (website, Discord, email), dan banner/galeri dengan lightbox.
-  - Semua konten bersumber dari database dan bisa diedit melalui `/admin` (dengan fallback ke `config.js`).
-- **Database Turso + Serverless API (`/api`)**
-  - `GET /api/site` — payload publik gabungan (profile, projects, journal, ghostsec).
-  - `GET/POST/PUT/DELETE /api/projects` (mendukung `/api/projects/:id`).
-  - `GET/POST/PUT/DELETE /api/journal` (mendukung `/api/journal/:id`).
-  - `GET/PUT /api/ghostsec` — data halaman GhostSec.
-  - `GET/PUT /api/profile` — bio, display name, Discord, email, dan link sosial.
-  - `GET/POST /api/auth/:action` — `csrf`, `session`, `login`, `logout`.
-  - Total 6 serverless functions (aman di bawah batas 12 function paket Vercel Hobby).
-- **Admin Panel (`/admin`) & Keamanan**
-  - Password disimpan sebagai hash `scrypt` di environment variable `ADMIN_PASSWORD_HASH` (tidak ada password hardcoded).
-  - Sesi memakai cookie `HttpOnly` + `SameSite=Lax` + `Secure` (di produksi/HTTPS) berisi token bertanda tangan HMAC-SHA256 yang diverifikasi ke tabel sesi database (logout langsung mencabut sesi di server).
-  - Rate limit login persisten di database (default: 5 percobaan gagal per 15 menit -> HTTP `429`).
-  - Proteksi CSRF (`X-CSRF-Token` + cookie double-submit / sesi + validasi `Origin`/`Referer`).
-  - Sanitasi XSS di frontend maupun backend (validasi skema URL menolak `javascript:`, `vbscript:`, `data:`, `blob:`, serta escaping HTML di semua rendering dan CSP ketat `script-src 'self'`).
+Portfolio dark-mode ringan tanpa framework berat untuk **PallxXx / sipall** (`@vallxyc`), lengkap dengan halaman khusus **GhostSec** (statistik pengikut saluran WhatsApp otomatis), database serverless **Turso**, API **Vercel** (10 fungsi), PWA ringan, dan panel **/admin** yang ditingkatkan.
 
 ---
 
-## Struktur File
+## Fitur Utama v2
 
-```text
-index.html              # Halaman utama
-styles.css              # Styling tema dark, navbar sticky/mobile, halaman GhostSec
-config.js               # Konfigurasi & data fallback (saat API/DB tidak tersedia)
-app.js                  # Routing tab, rotator nama, Lanyard sync, API fetch, XSS-safe rendering
-admin.html              # Halaman login & dashboard admin (/admin)
-admin/
-  admin.css             # Styling dark responsive untuk admin panel
-  admin.js              # Logika login, CSRF, CRUD projects/journal/GhostSec/profil
-api/
-  site.js               # GET /api/site
-  auth.js               # Auth (csrf, session, login, logout)
-  projects.js           # CRUD projects
-  journal.js            # CRUD journal posts
-  ghostsec.js           # GET/PUT halaman GhostSec
-  profile.js            # GET/PUT profil & link sosial
-  _lib/
-    db.js               # Koneksi Turso/LibSQL, skema tabel, dan seed otomatis
-    seed-data.js        # Data seed awal
-    auth.js             # Scrypt hashing, signed token, session DB, CSRF, rate limit
-    validate.js         # Validasi & sanitasi input server-side
-    http.js             # Helper JSON, body limit, cookie, origin check
-scripts/
-  hash-password.mjs     # Generator hash password scrypt
-  seed.mjs              # Script seed manual/force database
-  verify-api.mjs        # Test end-to-end API, auth, rate limit, CSRF, CRUD, XSS
-assets/
-  logo.png              # Logo navbar (fallback ke assets/icon.png)
-  icon.png              # Favicon & fallback logo
-  avatar.png            # Avatar fallback saat Lanyard gagal
-  banners/
-    ghostsec.jpg        # Banner utama GhostSec
-    project-pallsec.jpg # Banner placeholder proyek 1
-    project-bot.jpg     # Banner placeholder proyek 2
-vercel.json             # Clean URLs, rewrites API, dan security headers (CSP)
-.env.example            # Template environment variable (tanpa secret asli)
-package.json            # Dependensi (@libsql/client) dan npm scripts
+### Situs Publik
+- **Identitas & Live Status**: Nama rotasi `PallxXx` / `sipall`, status Discord real-time via Lanyard (`1439528480692764845`), tombol **salin username Discord**, dan widget **Spotify yang sedang diputar** (otomatis fallback ke config lokal).
+- **Persistent Spotify Mini Player**: Tombol melayang di kanan bawah yang tetap aktif saat berpindah tab.
+- **Command Palette (`Ctrl/Cmd + K`)**: Cari cepat tab, proyek, artikel journal, buku tamu, bahasa ID/EN, dan aksi lainnya.
+- **Filter & Pencarian**:
+  - **Projects**: Filter chip berdasarkan tag (`web`, `bot`, `tools`, dll.) + banner WebP lazy-loaded.
+  - **Journal**: Pencarian real-time, filter tag, renderer **Markdown aman (XSS-escaped)**, estimasi waktu baca, tombol salin link, artikel terkait, dan feed **`/rss.xml`**.
+- **GhostSec (tab terpisah, bukan proyek)**:
+  - Tagline `"Tindakan Adalah Kunci Dasar Semua Kesuksesan"` + subtitle Spanyol `"La acción es la clave fundamental de todo éxito"`.
+  - Kartu statistik **pengikut saluran WhatsApp** (count-up animasi) dari `/api/ghostsec-stats` — mengambil **hanya angka total** dari `og:description` saluran resmi (timeout 5 detik, cache Turso + edge 15 menit, fallback ke cache lalu nilai manual admin, **tidak pernah menyimpan data pribadi pengikut**).
+  - Tombol **Ikuti saluran** (WhatsApp Channel), **Join Discord**, dan **Website** (`ghostsec.web.id`).
+  - Bagian yang dapat diedit di `/admin`: Tentang, Fitur & Layanan, Aturan Komunitas, Tim, Changelog/Pengumuman, FAQ Accordion, dan Galeri Lightbox.
+- **Profil Tambahan & Komunitas**: Tech stack (ikon dari `assets/icons/`), Timeline, Testimoni, **Form Kontak** (rate limit + honeypot), **Buku Tamu** (moderasi admin di Turso), dan **Visitor Counter privat** (tanpa menyimpan IP mentah).
+- **Bahasa ID/EN**: Toggle tersimpan di `localStorage`.
+- **Detail Visual**: Loading screen logo awal, spotlight kursor halus, efek ambient reaktif saat scroll, transisi tab, dan Easter egg **Konami Code** (`↑↑↓↓←→←→BA`). Semua efek otomatis nonaktif bila `prefers-reduced-motion` aktif.
+- **SEO & PWA**: Meta Open Graph, Twitter Card, dynamic OG card (`/api/og?page=ghostsec` / `journal&id=...`), JSON-LD (`Person` + `WebSite`), `manifest.webmanifest`, `robots.txt`, `sitemap.xml`, `404.html`, dan Service Worker offline (`sw.js`).
+
+### Panel `/admin`
+- **Dashboard ringkas**: Total/unik kunjungan, grafik 7 hari, pesan belum dibaca, moderasi buku tamu, jumlah proyek & artikel (published/draft), statistik WA GhostSec, status 2FA/Blob/Resend.
+- **Upload Gambar Langsung**: Resize & kompres otomatis di browser (WebP/JPEG via `<canvas>`) + validasi magic bytes di server (PNG/JPEG/WebP, maks 2 MB) ke Vercel Blob.
+- **Drag & Drop Reorder**: Urutkan ulang kartu Projects & Journal langsung dengan menyeret.
+- **Journal Draft & Penjadwalan**: Status `draft` / `published` + jadwal tayang (`publishAt`).
+- **Inbox & Moderasi**: Kelola pesan form kontak dan setujui/tolak komentar buku tamu.
+- **Keamanan & Backup**: **2FA TOTP** (RFC 6238 Authenticator App), **Logout semua sesi**, rate limit & lockout login, **Audit Log**, dan **Ekspor/Impor JSON Backup** (tanpa menyertakan secret/token).
+
+---
+
+## Daftar Aset Logo & Panduan Mengganti Logo
+
+Semua ukuran logo & gambar preview dihasilkan otomatis oleh `scripts/generate-logos.mjs` (menggunakan ImageMagick `convert` / `identify`) dari **satu file sumber**:
+
+| File | Ukuran / Kegunaan |
+| --- | --- |
+| `assets/logo-source.png` | **File sumber utama** (saat ini di-seed dari aset upload GhostSec; silakan ganti kapan saja dengan logo baru Anda) |
+| `assets/logo.png` | 512×512 — logo utama navbar, admin, dan JSON-LD |
+| `assets/icon.png` | 256×256 — fallback logo & halaman `404.html` |
+| `assets/icon-192.png` | 192×192 — ikon PWA `manifest.webmanifest` |
+| `assets/icon-512.png` | 512×512 — ikon PWA resolusi tinggi |
+| `assets/apple-touch-icon.png` | 180×180 — ikon homescreen iOS |
+| `assets/favicon-32.png` | 32×32 — favicon PNG |
+| `assets/favicon-16.png` | 16×16 — favicon PNG kecil |
+| `favicon.ico` | Multi-size 48/32/16 — favicon root klasik |
+| `assets/og-image.png` | 1200×630 — gambar Open Graph / Twitter Card di atas `#09090b` |
+| `assets/banners/*.webp` | Banner terkompresi WebP (GhostSec & proyek) |
+
+> **Catatan:** Favicon situs sudah **dikunci** ke aset logo dan tidak lagi ditimpa oleh avatar Discord.
+
+### Cara Mengganti Logo di Masa Depan
+1. Timpa file `assets/logo-source.png` dengan logo baru (disarankan PNG kotak transparan minimal 512×512 px).
+2. Jalankan:
+   ```bash
+   npm run generate-logos
+   ```
+3. Commit file aset yang ter-regenerate dan deploy ulang.
+
+---
+
+## Variabel Lingkungan (Environment Variables)
+
+Salin `.env.example` ke `.env.local` (untuk dev) atau isi di **Vercel → Project Settings → Environment Variables**. **Jangan pernah** commit file `.env` atau menempelkan password/secret asli ke chat atau repository.
+
+Wajib:
+- `TURSO_DATABASE_URL` — URL database Turso (`libsql://...`), atau `file:./.data/pall.db` untuk lokal.
+- `TURSO_AUTH_TOKEN` — Token auth database Turso.
+- `ADMIN_PASSWORD_HASH` — Hash `scrypt` dari `npm run hash-password -- "password-kuat"`.
+- `SESSION_SECRET` — String acak min. 32 karakter (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`).
+
+Opsional (untuk fitur tambahan):
+- `RESEND_API_KEY` — Mengirim pesan form kontak langsung ke email (`CONTACT_TO_EMAIL`, default `vallrzki@gmail.com`). Jika kosong, pesan tetap tersimpan di `/admin → Inbox & Tamu`.
+- `BLOB_READ_WRITE_TOKEN` — Mengaktifkan upload gambar langsung ke **Vercel Blob** dari `/admin`.
+- `ADMIN_TOTP_SECRET` — Fallback secret Base32 2FA (lebih disarankan mengaktifkan 2FA lewat `/admin → Keamanan`).
+- `COOKIE_SECURE`, `SESSION_TTL_HOURS`, `LOGIN_MAX_ATTEMPTS`, `LOGIN_WINDOW_MINUTES`.
+
+---
+
+## Placeholder GhostSec yang Perlu Diisi
+
+Silakan buka `/admin → GhostSec` (atau edit `config.js`) dan perbarui bagian berikut:
+1. **Deskripsi utama** & **Tentang GhostSec** (saat ini bertanda `[PLACEHOLDER]`).
+2. **Fitur & Layanan** (judul dan deskripsi layanan).
+3. **Aturan Komunitas** (poin ke-4 masih placeholder).
+4. **Tim** (tambahkan nama, peran, dan bio anggota selain founder).
+5. **Galeri** (ganti artwork concept placeholder dengan screenshot asli jika sudah ada).
+6. **Followers Manual (Fallback)**: isi angka cadangan bila suatu saat halaman WhatsApp membatasi fetch server-side.
+7. **Proyek & Testimoni** di `/admin → Projects` dan `/admin → Profil`.
+
+---
+
+## Perintah Penting
+
+```bash
+npm install               # Install @libsql/client
+npm run generate-logos    # Regenerate semua ukuran logo, favicon, OG & WebP banner
+npm run hash-password -- "password-baru"   # Buat ADMIN_PASSWORD_HASH scrypt
+npm run seed              # Seed database Turso (aman dijalankan berulang)
+npm run test:api          # Uji seluruh 10 endpoint API secara lokal
+npm run check             # Lint sintaks, cek JSON, aset rusak, keamanan statis + API test
 ```
 
----
-
-## Setup Lokal
-
-1. **Install dependensi**
-   ```bash
-   npm install
-   ```
-
-2. **Siapkan environment variable**
-   Salin `.env.example` menjadi `.env.local` (file ini otomatis diabaikan Git):
-   ```bash
-   cp .env.example .env.local
-   ```
-
-3. **Generate password hash & session secret**
-   ```bash
-   npm run hash-password -- "ganti-dengan-password-kuat-anda"
-   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-   ```
-   Salin kedua hasilnya ke `ADMIN_PASSWORD_HASH` dan `SESSION_SECRET` di `.env.local`.
-
-4. **Database (lokal atau Turso)**
-   - Untuk testing lokal cepat tanpa internet:
-     ```env
-     TURSO_DATABASE_URL=file:./.data/pall.db
-     TURSO_AUTH_TOKEN=
-     COOKIE_SECURE=false
-     ```
-   - Untuk Turso cloud: isi `TURSO_DATABASE_URL` (`libsql://...`) dan `TURSO_AUTH_TOKEN` dari dashboard Turso.
-
-5. **Seed database**
-   Database otomatis membuat tabel dan melakukan seed awal saat API pertama kali diakses. Jika ingin menjalankan seed manual:
-   ```bash
-   npm run seed
-   ```
-   Untuk menimpa ulang data ke default (hati-hati: menimpa editan):
-   ```bash
-   npm run seed -- --force
-   ```
-
-6. **Jalankan verifikasi API otomatis**
-   ```bash
-   npm run test:api
-   ```
-
----
-
-## Variabel Environment
-
-| Variabel | Wajib | Keterangan |
-| --- | --- | --- |
-| `TURSO_DATABASE_URL` | Ya (untuk DB) | URL database Turso (`libsql://...`) atau lokal (`file:./.data/pall.db`). |
-| `TURSO_AUTH_TOKEN` | Ya (untuk Turso cloud) | Auth token dari dashboard Turso / Vercel Marketplace. |
-| `ADMIN_PASSWORD_HASH` | Ya (untuk `/admin`) | Hash password format `scrypt:<salt>:<hash>` dari `npm run hash-password`. |
-| `SESSION_SECRET` | Ya (untuk `/admin`) | String acak minimal 24 karakter (disarankan 64 karakter hex). |
-| `SESSION_TTL_HOURS` | Opsional | Lama sesi admin dalam jam (default: `24`). |
-| `LOGIN_MAX_ATTEMPTS` | Opsional | Batas percobaan login gagal (default: `5`). |
-| `LOGIN_WINDOW_MINUTES` | Opsional | Durasi jendela/lockout rate limit dalam menit (default: `15`). |
-| `COOKIE_SECURE` | Opsional | Set `false` **hanya** untuk dev lokal `http://localhost`. Biarkan kosong di Vercel. |
-
----
-
-## Cara Deploy ke Vercel
-
-1. **Buat database Turso**
-   - Melalui [turso.tech](https://turso.tech) atau langsung dari dashboard Vercel: **Storage → Marketplace → Turso**.
-   - Ambil nilai `TURSO_DATABASE_URL` dan `TURSO_AUTH_TOKEN`.
-
-2. **Import repository ke Vercel**
-   - Pilih repo ini di Vercel Dashboard.
-   - Framework Preset: **Other** (tidak perlu build command).
-   - Output Directory: biarkan default (root).
-
-3. **Tambahkan Environment Variables di Vercel**
-   Masuk ke **Project Settings → Environment Variables**, lalu tambahkan:
-   - `TURSO_DATABASE_URL`
-   - `TURSO_AUTH_TOKEN`
-   - `ADMIN_PASSWORD_HASH` (hasil `npm run hash-password -- "..."`)
-   - `SESSION_SECRET` (hasil random hex 32 byte)
-
-4. **Deploy**
-   - Klik **Deploy** (atau push ke branch utama).
-   - Buka situs utama untuk memverifikasi tabel & seed otomatis berjalan, lalu kunjungi `https://<domain-anda>/admin`.
-
-> **Catatan:** Jika variabel Turso belum diatur saat pertama kali deploy, halaman publik tetap berjalan lancar dengan fallback otomatis dari `config.js`.
-
----
-
-## Cara Menggunakan Admin Panel (`/admin`)
-
-1. Buka `https://<domain-anda>/admin`.
-2. Masukkan password admin (bukan hash-nya) yang sesuai dengan `ADMIN_PASSWORD_HASH`.
-3. Gunakan tab di bagian atas:
-   - **Projects**: Tambah, edit, atau hapus proyek (judul, slug, URL, source code, banner + preview, tanggal, metrik, statistik, tags, urutan).
-   - **Journal**: Tambah, edit, atau hapus artikel (judul, slug, tanggal, waktu baca, ringkasan, isi paragraf).
-   - **GhostSec**: Edit nama, tagline, deskripsi, warna aksen, banner utama, daftar fitur/layanan, tombol link, dan galeri gambar.
-   - **Profil & Sosial**: Edit judul situs, nama rotasi home, Discord ID, invite server, bio, email, avatar fallback, dan daftar link sosial di tab Contact.
-4. Klik **Keluar** setelah selesai agar sesi langsung dicabut dari database.
-
----
-
-## Daftar Placeholder yang Perlu Kamu Isi
-
-Setelah database dan `/admin` aktif, ganti bagian placeholder berikut:
-
-1. **Halaman GhostSec (`/admin` → tab `GhostSec`)**:
-   - Deskripsi lengkap GhostSec
-   - Daftar fitur / layanan (`Security Audit`, `Discord Protection`, `Custom Tooling`, `Research & Notes`)
-   - URL tombol **Website (Placeholder)** (saat ini mengarah ke `https://github.com/PallSec`)
-   - Caption/gambar tambahan di galeri GhostSec
-2. **Proyek (`/admin` → tab `Projects`)**:
-   - `PallSec Suite` dan `Discord Bot & Infra` saat ini adalah data placeholder yang dapat kamu ubah/hapus.
-3. **Journal (`/admin` → tab `Journal`)**:
-   - Dua artikel awal adalah catatan contoh yang siap diedit atau dihapus.
-4. **Link Sosial (`/admin` → tab `Profil & Sosial`)**:
-   - Periksa kembali URL GitHub (`https://github.com/PallSec`) dan tambahkan sosial lain bila diperlukan (YouTube, X, dll.).
-5. **Logo Navbar & Avatar**:
-   - `assets/logo.png`, `assets/icon.png`, dan `assets/avatar.png` saat ini memakai artwork GhostSec yang kamu lampirkan; ganti `assets/logo.png` jika kamu punya file logo terpisah.
-
----
-
-## Kredit
-
-Portfolio untuk **PallxXx / sipall** (`@vallxyc`) · **GhostSec**.
-
-- Discord Server: https://discord.gg/HsMWT9pbny
-- Email: vallrzki@gmail.com
-- Discord: `@vallxyc`
+## Struktur Serverless (10 / 12 Batas Vercel Hobby)
+`api/site.js`, `api/auth.js`, `api/projects.js`, `api/journal.js`, `api/ghostsec.js`, `api/profile.js`, `api/ghostsec-stats.js`, `api/community.js` (rewrite: `/api/contact`, `/api/guestbook`, `/api/analytics`), `api/admin.js` (rewrite: `/api/admin/:action`), `api/feeds.js` (rewrite: `/rss.xml`, `/api/og`).
