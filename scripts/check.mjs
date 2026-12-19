@@ -105,6 +105,24 @@ const apiFuncs = readdirSync(resolve(ROOT, "api")).filter((n) => n.endsWith(".js
 if (apiFuncs.length > 12) fail(`Terlalu banyak fungsi API Vercel Hobby: ${apiFuncs.length}/12`);
 else ok(`Jumlah Vercel serverless functions aman: ${apiFuncs.length}/12 (${apiFuncs.join(", ")}).`);
 
+// Cek konfigurasi deploy eksplisit
+const vercelCfg = JSON.parse(readFileSync(resolve(ROOT, "vercel.json"), "utf8"));
+if (vercelCfg.framework !== null) fail('vercel.json sebaiknya set "framework": null untuk static root.');
+else ok('vercel.json "framework": null.');
+if (vercelCfg.outputDirectory !== ".") fail('vercel.json sebaiknya set "outputDirectory": ".".');
+else ok('vercel.json "outputDirectory": ".".');
+if (!Array.isArray(vercelCfg.rewrites) || !vercelCfg.rewrites.some((r) => r.source === "/api/version" && r.destination === "/api/site?action=version")) {
+  fail("Rewrite /api/version -> /api/site?action=version hilang di vercel.json!");
+} else {
+  ok("Rewrite /api/version -> /api/site?action=version terdaftar.");
+}
+if (existsSync(resolve(ROOT, ".nvmrc"))) ok(".nvmrc ada (" + readFileSync(resolve(ROOT, ".nvmrc"), "utf8").trim() + ").");
+else fail(".nvmrc belum ada.");
+if (existsSync(resolve(ROOT, ".vercelignore"))) ok(".vercelignore ada.");
+else fail(".vercelignore belum ada.");
+if (existsSync(resolve(ROOT, "scripts/verify-deploy.mjs"))) ok("scripts/verify-deploy.mjs ada.");
+else fail("scripts/verify-deploy.mjs belum ada.");
+
 console.log("6) Menjalankan test API menyeluruh (verify-api.mjs)...");
 try {
   execFileSync(process.execPath, [resolve(ROOT, "scripts/verify-api.mjs")], { stdio: "inherit" });

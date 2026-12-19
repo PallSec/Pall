@@ -323,6 +323,81 @@
     }, 2400);
   }
 
+  let appVersionTag = "2.1";
+  let updateToastShown = false;
+
+  function versionedLocalAsset(path) {
+    if (!path || /^https?:\/\//i.test(path)) return path;
+    const base = path.split("?")[0];
+    return `${base}?v=${encodeURIComponent(appVersionTag)}`;
+  }
+
+  function applyVersionInfo(info) {
+    if (!info || typeof info !== "object") return;
+    const ver = String(info.version || "2.1.0").replace(/\.0$/, "");
+    const commit = String(info.commit || "local").slice(0, 7);
+    const env = String(info.env || "");
+    appVersionTag = commit !== "local" ? commit : ver;
+
+    const foot = $("#site-version");
+    if (foot) {
+      const label = `v${ver} · ${commit}`;
+      foot.textContent = env && env !== "production" ? `${label} · ${env}` : label;
+      foot.title = info.deployedAt ? `Deploy: ${info.deployedAt}` : label;
+    }
+
+    const navLogo = $("#nav-logo");
+    if (navLogo && (navLogo.getAttribute("src") || "").includes("assets/logo.png")) {
+      navLogo.src = versionedLocalAsset("assets/logo.png");
+    }
+    const splashLogo = $(".splash-logo");
+    if (splashLogo) {
+      splashLogo.src = versionedLocalAsset("assets/logo.png");
+    }
+    const fav = $("#site-favicon");
+    if (fav && (fav.getAttribute("href") || "").includes("assets/favicon-32.png")) {
+      fav.href = versionedLocalAsset("assets/favicon-32.png");
+    }
+
+    if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
+      navigator.serviceWorker.controller.postMessage({ type: "SYNC_VERSION" });
+    }
+  }
+
+  async function fetchVersionInfo() {
+    try {
+      const res = await fetch("/api/version", { cache: "no-store" });
+      if (!res.ok) return;
+      const info = await res.json();
+      applyVersionInfo(info);
+    } catch {
+      /* offline or local static preview */
+    }
+  }
+
+  function showUpdateToast(onReload) {
+    if (updateToastShown) return;
+    const root = $("#toast-root");
+    if (!root) return;
+    updateToastShown = true;
+    const el = document.createElement("div");
+    el.className = "toast-item toast-update";
+    const span = document.createElement("span");
+    span.textContent = "Versi baru tersedia, muat ulang";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "toast-update-btn";
+    btn.textContent = "Muat ulang";
+    btn.addEventListener("click", () => {
+      btn.disabled = true;
+      btn.textContent = "Memuat…";
+      onReload();
+    });
+    el.appendChild(span);
+    el.appendChild(btn);
+    root.appendChild(el);
+  }
+
   function formatNumber(n) {
     try {
       return new Intl.NumberFormat(state.lang === "en" ? "en-US" : "id-ID").format(Number(n) || 0);
@@ -735,6 +810,7 @@
       window.clearTimeout(timeout);
       if (!res.ok) throw new Error("api unavailable");
       const json = await res.json();
+      if (json && json.version) applyVersionInfo(json.version);
       mergeServerData(json);
     } catch {
       state.dataSource = "config";
@@ -883,7 +959,7 @@
     $("#site-header").innerHTML =
       `<div class="nav-bar">` +
       `<a href="./" class="nav-brand" data-tab="home" aria-label="${esc(brandName)} — home">` +
-      `<img class="nav-logo" id="nav-logo" src="assets/logo.png" alt="Logo ${esc(brandName)}" width="28" height="28">` +
+      `<img class="nav-logo" id="nav-logo" src="${esc(versionedLocalAsset("assets/logo.png"))}" alt="Logo ${esc(brandName)}" width="28" height="28">` +
       `<span class="nav-brand-text">${esc(brandName)}</span></a>` +
       `<nav class="top-nav desktop-nav" aria-label="Navigasi utama">${navLinksHtml(false)}</nav>` +
       `<div class="nav-utils">` +
@@ -902,7 +978,7 @@
     if (logoEl) {
       logoEl.addEventListener("error", function onLogoErr() {
         logoEl.removeEventListener("error", onLogoErr);
-        logoEl.src = "assets/icon.png";
+        logoEl.src = versionedLocalAsset("assets/icon.png");
       });
     }
   }
@@ -2117,11 +2193,44 @@
   }
 
   function registerServiceWorker() {
-    if ("serviceWorker" in navigator && window.location.protocol === "https:") {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("/sw.js").catch(() => { /* ignore */ });
-      });
-    }
+    if (!("serviceWorker" in navigator) || window.location.protocol !== "https:") return;
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    });
+    navigator.serviceWorker.addEventListener("message", (event) => {
+      if (event.data && event.data.type === "SW_UPDATED") {
+        showUpdateToast(() => window.location.reload());
+      }
+    });
+    window.addEventListener("load", () => {
+      navigator.serviceWorker
+        .register("/sw.js", { updateViaCache: "none" })
+        .then((reg) => {
+          const promptReload = (worker) => {
+            showUpdateToast(() => {
+              if (worker) worker.postMessage({ type: "SKIP_WAITING" });
+              else window.location.reload();
+            });
+          };
+          if (reg.waiting && navigator.serviceWorker.controller) {
+            promptReload(reg.waiting);
+          }
+          reg.addEventListener("updatefound", () => {
+            const installing = reg.installing;
+            if (!installing) return;
+            installing.addEventListener("statechange", () => {
+              if (installing.state === "installed" && navigator.serviceWorker.controller) {
+                promptReload(installing);
+              }
+            });
+          });
+          reg.update().catch(() => { /* ignore */ });
+        })
+        .catch(() => { /* ignore */ });
+    });
   }
 
   function init() {
@@ -2132,6 +2241,7 @@
     startClock();
     initVisualEffects();
     hydrateFromApi();
+    fetchVersionInfo();
     updateDiscordStatus();
     fetchGhostSecStats();
     trackVisitOnce();

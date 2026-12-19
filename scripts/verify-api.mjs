@@ -269,6 +269,28 @@ test("Feeds: RSS XML and dynamic OG SVG", async () => {
   assert.ok(og.text.includes("GhostSec"));
 });
 
+test("Site version endpoint (?action=version) returns no-store commit metadata", async () => {
+  const prevSha = process.env.VERCEL_GIT_COMMIT_SHA;
+  const prevRef = process.env.VERCEL_GIT_COMMIT_REF;
+  const prevEnv = process.env.VERCEL_ENV;
+  process.env.VERCEL_GIT_COMMIT_SHA = "66f053cb6c71dd1365fe1ed264408cdf83556dda";
+  process.env.VERCEL_GIT_COMMIT_REF = "main";
+  process.env.VERCEL_ENV = "production";
+  try {
+    const ver = await invoke(siteHandler, { query: { action: "version" } });
+    assert.equal(ver.status, 200);
+    assert.equal(ver.data.commit, "66f053c");
+    assert.equal(ver.data.branch, "main");
+    assert.equal(ver.data.env, "production");
+    assert.equal(ver.data.cacheName, "pallxxx-66f053c");
+    assert.ok(String(ver.headers["cache-control"] || "").includes("no-store"));
+  } finally {
+    if (prevSha === undefined) delete process.env.VERCEL_GIT_COMMIT_SHA; else process.env.VERCEL_GIT_COMMIT_SHA = prevSha;
+    if (prevRef === undefined) delete process.env.VERCEL_GIT_COMMIT_REF; else process.env.VERCEL_GIT_COMMIT_REF = prevRef;
+    if (prevEnv === undefined) delete process.env.VERCEL_ENV; else process.env.VERCEL_ENV = prevEnv;
+  }
+});
+
 test("2FA TOTP setup, enable, verify on login, disable", async () => {
   const setup = await invoke(authHandler, {
     method: "POST",

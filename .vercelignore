@@ -1,0 +1,14 @@
+# Local / dev-only files excluded from Vercel deployment
+# Public static files (index.html, 404.html, sw.js, robots.txt, sitemap.xml,
+# manifest.webmanifest, favicon.ico, assets/, admin/, api/) are ALL included.
+.git/
+.data/
+.env
+.env.*
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+scripts/
+.DS_Store
+Thumbs.db
