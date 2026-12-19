@@ -1,3 +1,4 @@
+import { logAudit } from "./_lib/audit.js";
 import { requireAdmin } from "./_lib/auth.js";
 import { ensureDatabase, mapProfileRow } from "./_lib/db.js";
 import { handleApiError, readJsonBody, sendJson } from "./_lib/http.js";
@@ -15,7 +16,7 @@ export default async function handler(req, res) {
       const session = await requireAdmin(req, res, { checkCsrf: true });
       if (!session) return;
 
-      const body = await readJsonBody(req);
+      const body = await readJsonBody(req, 128 * 1024);
       const check = validateProfileInput(body);
       if (!check.ok) return sendJson(res, 400, { error: check.error });
 
@@ -26,8 +27,9 @@ export default async function handler(req, res) {
         sql: `INSERT OR REPLACE INTO profile_settings (
           id, site_title, site_description, name, display_names_json, handle,
           avatar, status, discord_user_id, discord_invite, email, bio,
-          commissions_label, discord_label, socials_json, updated_at
-        ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          commissions_label, discord_label, socials_json, timeline_json,
+          testimonials_json, tech_stack_json, updated_at
+        ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         args: [
           d.siteTitle,
           d.siteDescription,
@@ -43,10 +45,14 @@ export default async function handler(req, res) {
           d.commissionsLabel,
           d.discordLabel,
           JSON.stringify(d.socials),
+          JSON.stringify(d.timeline),
+          JSON.stringify(d.testimonials),
+          JSON.stringify(d.techStack),
           now
         ]
       });
 
+      await logAudit(db, { action: "update", entity: "profile", entityId: "1" });
       const updated = await db.execute("SELECT * FROM profile_settings WHERE id = 1");
       return sendJson(res, 200, { profile: mapProfileRow(updated.rows[0]) });
     }

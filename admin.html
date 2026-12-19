@@ -5,8 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow">
     <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#09090b">
     <title>Admin Panel · PallxXx</title>
-    <link rel="icon" type="image/png" href="/assets/logo.png">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
     <link rel="stylesheet" href="/admin/admin.css">
     <script src="/admin/admin.js" defer></script>
   </head>
@@ -17,7 +20,7 @@
     <main id="login-view" class="auth-shell" hidden>
       <section class="auth-card glass" aria-labelledby="login-title">
         <div class="auth-brand">
-          <img id="login-logo" src="/assets/logo.png" alt="" width="44" height="44">
+          <img id="login-logo" src="/assets/logo.png" alt="Logo PallxXx" width="44" height="44">
           <div>
             <h1 id="login-title">Admin Panel</h1>
             <p>PallxXx · sipall · GhostSec</p>
@@ -44,6 +47,19 @@
               </button>
             </div>
           </div>
+          <div class="field" id="totp-field" hidden>
+            <label for="admin-totp">Kode 2FA (6 digit Authenticator)</label>
+            <input
+              id="admin-totp"
+              name="totpCode"
+              type="text"
+              inputmode="numeric"
+              pattern="[0-9]{6}"
+              maxlength="6"
+              placeholder="123456"
+              autocomplete="one-time-code"
+            >
+          </div>
           <button type="submit" id="login-submit" class="btn btn-primary btn-block">
             Masuk ke Dashboard
           </button>
@@ -60,7 +76,7 @@
       <header class="dash-header">
         <div class="dash-header-inner">
           <a href="/" class="dash-brand" aria-label="Kembali ke situs utama">
-            <img id="dash-logo" src="/assets/logo.png" alt="" width="28" height="28">
+            <img id="dash-logo" src="/assets/logo.png" alt="Logo PallxXx" width="28" height="28">
             <span>PallxXx Admin</span>
           </a>
           <div class="dash-header-actions">
@@ -73,7 +89,10 @@
           </div>
         </div>
         <nav class="dash-tabs" aria-label="Bagian admin">
-          <button type="button" class="dash-tab active" data-admin-tab="projects" aria-current="page">
+          <button type="button" class="dash-tab active" data-admin-tab="dashboard" aria-current="page">
+            Dashboard
+          </button>
+          <button type="button" class="dash-tab" data-admin-tab="projects">
             Projects
           </button>
           <button type="button" class="dash-tab" data-admin-tab="journal">
@@ -83,21 +102,36 @@
             GhostSec
           </button>
           <button type="button" class="dash-tab" data-admin-tab="profile">
-            Profil &amp; Sosial
+            Profil
+          </button>
+          <button type="button" class="dash-tab" data-admin-tab="inbox">
+            Inbox &amp; Tamu
+          </button>
+          <button type="button" class="dash-tab" data-admin-tab="security">
+            Keamanan
           </button>
         </nav>
       </header>
 
       <main class="dash-main">
-        <section id="panel-projects" class="dash-panel" aria-label="Kelola Proyek">
+        <section id="panel-dashboard" class="dash-panel" aria-label="Ringkasan Dashboard">
+          <div class="panel-head">
+            <div>
+              <h2>Dashboard</h2>
+              <p>Ringkasan pengunjung anonim, pesan masuk, buku tamu, artikel, dan statistik GhostSec.</p>
+            </div>
+            <button type="button" id="refresh-summary-btn" class="btn btn-ghost btn-sm">Muat ulang</button>
+          </div>
+          <div id="dashboard-summary"></div>
+        </section>
+
+        <section id="panel-projects" class="dash-panel" aria-label="Kelola Proyek" hidden>
           <div class="panel-head">
             <div>
               <h2>Projects</h2>
-              <p>Tambah, edit, atau hapus proyek yang tampil di carousel halaman Projects.</p>
+              <p>Seret kartu (drag &amp; drop) untuk mengurutkan. Upload gambar otomatis dikompres ke WebP/JPEG.</p>
             </div>
-            <button type="button" id="new-project-btn" class="btn btn-primary">
-              + Tambah Proyek
-            </button>
+            <button type="button" id="new-project-btn" class="btn btn-primary">+ Tambah Proyek</button>
           </div>
           <div id="projects-list" class="item-grid"></div>
         </section>
@@ -106,11 +140,9 @@
           <div class="panel-head">
             <div>
               <h2>Journal</h2>
-              <p>Tulis dan kelola artikel di tab Journal.</p>
+              <p>Dukung Markdown, tag, status draft/published, jadwal tayang, dan drag &amp; drop urutan.</p>
             </div>
-            <button type="button" id="new-journal-btn" class="btn btn-primary">
-              + Tambah Artikel
-            </button>
+            <button type="button" id="new-journal-btn" class="btn btn-primary">+ Tambah Artikel</button>
           </div>
           <div id="journal-list" class="item-grid"></div>
         </section>
@@ -119,9 +151,11 @@
           <div class="panel-head">
             <div>
               <h2>Halaman GhostSec</h2>
-              <p>Edit header, deskripsi, aksen warna, fitur/layanan, tombol link, dan galeri.</p>
+              <p>Kelola statistik WhatsApp Channel, tagline, tentang, layanan, aturan, tim, changelog, FAQ &amp; galeri.</p>
             </div>
+            <button type="button" id="refresh-wa-stats-btn" class="btn btn-ghost btn-sm">Refresh Statistik WA</button>
           </div>
+          <div id="wa-stats-status" class="alert alert-info" hidden></div>
           <form id="ghostsec-form" class="card-form glass"></form>
         </section>
 
@@ -129,15 +163,34 @@
           <div class="panel-head">
             <div>
               <h2>Profil &amp; Sosial</h2>
-              <p>Atur bio, nama rotasi home, Discord ID, invite server, email, dan link sosial.</p>
+              <p>Atur bio, nama rotasi, Discord, email, Spotify, tech stack, timeline, dan testimoni.</p>
             </div>
           </div>
           <form id="profile-form" class="card-form glass"></form>
         </section>
+
+        <section id="panel-inbox" class="dash-panel" aria-label="Pesan Kontak dan Moderasi Buku Tamu" hidden>
+          <div class="panel-head">
+            <div>
+              <h2>Inbox Kontak &amp; Moderasi Buku Tamu</h2>
+              <p>Setujui atau hapus catatan buku tamu dan kelola pesan dari form kontak.</p>
+            </div>
+          </div>
+          <div id="inbox-content"></div>
+        </section>
+
+        <section id="panel-security" class="dash-panel" aria-label="Keamanan, 2FA, Backup dan Audit Log" hidden>
+          <div class="panel-head">
+            <div>
+              <h2>Keamanan, Backup &amp; Audit Log</h2>
+              <p>Aktifkan 2FA TOTP, cabut semua sesi, ekspor/impor JSON backup, dan pantau aktivitas admin.</p>
+            </div>
+          </div>
+          <div id="security-content"></div>
+        </section>
       </main>
     </div>
 
-    <!-- Modal Editor / Confirm -->
     <div id="editor-modal-root"></div>
 
     <noscript>

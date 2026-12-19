@@ -6,24 +6,111 @@
     <title>PallxXx · sipall</title>
     <meta
       name="description"
+      id="meta-description"
       content="Portfolio of PallxXx / sipall (@vallxyc) — web developer, Discord builder, and creator of GhostSec."
     >
     <meta name="color-scheme" content="dark">
-    <link rel="icon" id="site-favicon" type="image/png" sizes="256x256" href="assets/logo.png">
+    <meta name="theme-color" content="#09090b">
+    <link rel="canonical" id="meta-canonical" href="https://www.ghostsec.web.id/">
+    <link rel="alternate" type="application/rss+xml" title="PallxXx · Journal RSS" href="/rss.xml">
+
+    <!-- Icons & PWA -->
+    <link rel="icon" href="favicon.ico" sizes="any">
+    <link rel="icon" id="site-favicon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+    <link rel="manifest" href="manifest.webmanifest">
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="PallxXx · sipall">
+    <meta property="og:title" id="og-title" content="PallxXx · sipall">
+    <meta
+      property="og:description"
+      id="og-description"
+      content="Portfolio of PallxXx / sipall (@vallxyc) — web developer, Discord builder, and creator of GhostSec."
+    >
+    <meta property="og:url" id="og-url" content="https://www.ghostsec.web.id/">
+    <meta property="og:image" id="og-image" content="https://www.ghostsec.web.id/assets/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" id="tw-title" content="PallxXx · sipall">
+    <meta
+      name="twitter:description"
+      id="tw-description"
+      content="Portfolio of PallxXx / sipall (@vallxyc) — web developer, Discord builder, and creator of GhostSec."
+    >
+    <meta name="twitter:image" id="tw-image" content="https://www.ghostsec.web.id/assets/og-image.png">
+
+    <!-- Preload primary font -->
+    <link
+      rel="preload"
+      href="assets/fonts/onest-latin.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    >
+
+    <!-- Structured Data (JSON-LD) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Person",
+            "name": "PallxXx",
+            "alternateName": ["sipall", "@vallxyc"],
+            "url": "https://www.ghostsec.web.id/",
+            "image": "https://www.ghostsec.web.id/assets/logo.png",
+            "email": "mailto:vallrzki@gmail.com",
+            "sameAs": [
+              "https://github.com/PallSec",
+              "https://discord.gg/HsMWT9pbny",
+              "https://www.ghostsec.web.id/",
+              "https://whatsapp.com/channel/0029VbEWeCPC1Fu92Afpvo2L"
+            ],
+            "jobTitle": "Web Developer & Security Enthusiast"
+          },
+          {
+            "@type": "WebSite",
+            "name": "PallxXx · sipall",
+            "url": "https://www.ghostsec.web.id/",
+            "inLanguage": "id",
+            "description": "Portfolio of PallxXx / sipall (@vallxyc) — web developer, Discord builder, and creator of GhostSec."
+          }
+        ]
+      }
+    </script>
+
     <link rel="stylesheet" href="styles.css">
     <script src="config.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#tabs">Lewati ke konten utama</a>
+
+    <!-- Initial logo loading screen (auto-fades quickly on load) -->
+    <div class="splash-screen" id="splash-screen" aria-hidden="true">
+      <div class="splash-inner">
+        <img src="assets/logo.png" alt="" width="72" height="72" class="splash-logo">
+        <span class="splash-bar"><span class="splash-bar-fill"></span></span>
+      </div>
+    </div>
+
     <div class="g-root">
       <div class="ambient" id="ambient" aria-hidden="true"></div>
+      <div class="cursor-spotlight" id="cursor-spotlight" aria-hidden="true"></div>
       <div class="frame-vignette" aria-hidden="true"></div>
       <header class="site-header" id="site-header"></header>
       <main id="tabs" tabindex="-1"></main>
       <div id="modal-root"></div>
       <div id="player-root"></div>
       <div id="lightbox-root"></div>
+      <div id="cmd-root"></div>
+      <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
     </div>
     <noscript>
       <p class="noscript-msg">

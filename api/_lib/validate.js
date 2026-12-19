@@ -5,12 +5,16 @@ const DISCORD_ID_RE = /^\d{15,22}$/;
 const ICON_SLUG_RE = /^[a-zA-Z0-9-]{1,40}$/;
 
 const ALLOWED_STATUS = new Set(["online", "idle", "dnd", "offline"]);
-const ALLOWED_LINK_KINDS = new Set(["website", "discord", "email", "github", "link"]);
+const ALLOWED_POST_STATUS = new Set(["draft", "published"]);
+const ALLOWED_LINK_KINDS = new Set(["website", "discord", "whatsapp", "email", "github", "link"]);
+const ALLOWED_GUESTBOOK_STATUS = new Set(["pending", "approved", "rejected"]);
 
 export function cleanText(value, maxLen = 500, { multiline = false } = {}) {
   let str = String(value == null ? "" : value);
   if (multiline) {
-    str = str.replace(/\r\n/g, "\n").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
+    str = str
+      .replace(/\r\n/g, "\n")
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
   } else {
     str = str.replace(/[\u0000-\u001F\u007F]/g, " ");
   }
@@ -40,7 +44,6 @@ export function sanitizeUrl(
     return { ok: false, error: "URL wajib diisi." };
   }
 
-  // Block dangerous schemes regardless of whitespace/case
   const lowerCompact = raw.replace(/\s+/g, "").toLowerCase();
   if (
     lowerCompact.startsWith("javascript:") ||
@@ -52,12 +55,14 @@ export function sanitizeUrl(
     return { ok: false, error: "Skema URL tidak diizinkan." };
   }
 
-  // Protocol-relative URLs are ambiguous; reject
   if (raw.startsWith("//")) {
     return { ok: false, error: "Gunakan https:// lengkap, bukan URL relatif protokol." };
   }
 
-  if (allowRelative && (raw.startsWith("assets/") || raw.startsWith("/assets/") || raw.startsWith("./assets/"))) {
+  if (
+    allowRelative &&
+    (raw.startsWith("assets/") || raw.startsWith("/assets/") || raw.startsWith("./assets/"))
+  ) {
     if (raw.includes("..")) {
       return { ok: false, error: "Path aset tidak valid." };
     }
@@ -113,6 +118,26 @@ function sanitizeTagsArray(input, maxItems = 12) {
   return Array.from(new Set(out));
 }
 
+export function isPostPublishedNow(post, nowMs = Date.now()) {
+  if (!post) return false;
+  if (String(post.status || "published") !== "published") return false;
+  const pa = String(post.publishAt || post.publish_at || "").trim();
+  if (!pa) return true;
+  const ts = Date.parse(pa);
+  if (!Number.isFinite(ts)) return true;
+  return ts <= nowMs;
+}
+
+export function estimateReadTime(contentArr, fallback = "3 min read") {
+  const words = (Array.isArray(contentArr) ? contentArr.join(" ") : String(contentArr || ""))
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+  if (!words) return fallback;
+  const mins = Math.max(1, Math.round(words / 180));
+  return `${mins} min read`;
+}
+
 export function validateProjectInput(body, { isUpdate = false } = {}) {
   if (!body || typeof body !== "object") {
     return { ok: false, error: "Payload proyek tidak valid." };
@@ -153,7 +178,7 @@ export function validateProjectInput(body, { isUpdate = false } = {}) {
       date: cleanText(body.date, 32),
       metric: cleanText(body.metric, 32),
       metricLabel: cleanText(body.metricLabel, 48),
-      image: imgCheck.value || "assets/banners/project-pallsec.jpg",
+      image: imgCheck.value || "assets/banners/project-pallsec.webp",
       description: cleanText(body.description, 1500, { multiline: true }),
       stats: sanitizeStatsArray(body.stats, 8),
       moreStats: sanitizeStatsArray(body.moreStats, 12),
@@ -186,18 +211,31 @@ export function validateJournalInput(body, { isUpdate = false } = {}) {
   let contentArr = [];
   if (Array.isArray(body.content)) {
     contentArr = body.content
-      .slice(0, 60)
-      .map((p) => cleanText(p, 4000, { multiline: true }))
+      .slice(0, 80)
+      .map((p) => cleanText(p, 5000, { multiline: true }))
       .filter(Boolean);
   } else if (typeof body.content === "string") {
     contentArr = body.content
       .split(/\n{2,}/)
-      .slice(0, 60)
-      .map((p) => cleanText(p, 4000, { multiline: true }))
+      .slice(0, 80)
+      .map((p) => cleanText(p, 5000, { multiline: true }))
       .filter(Boolean);
   }
 
-  const date = cleanText(body.date, 32);
+  const rawStatus = cleanText(body.status || "published", 16).toLowerCase();
+  const status = ALLOWED_POST_STATUS.has(rawStatus) ? rawStatus : "published";
+
+  let publishAt = "";
+  if (body.publishAt) {
+    const rawPa = cleanText(body.publishAt, 40);
+    const parsedTs = Date.parse(rawPa);
+    if (!Number.isFinite(parsedTs)) {
+      return { ok: false, error: "Format jadwal terbit tidak valid." };
+    }
+    publishAt = new Date(parsedTs).toISOString();
+  }
+
+  const date = cleanText(body.date, 32) || new Date().toISOString().slice(0, 10);
   const sortOrder = Number.isFinite(Number(body.sortOrder))
     ? Math.max(-999, Math.min(9999, Math.trunc(Number(body.sortOrder))))
     : 0;
@@ -208,11 +246,14 @@ export function validateJournalInput(body, { isUpdate = false } = {}) {
       id,
       title,
       url: urlCheck.value,
-      date: date || new Date().toISOString().slice(0, 10),
-      dateLabel: cleanText(body.dateLabel, 48) || date || "baru",
-      readTime: cleanText(body.readTime, 32) || "3 min read",
+      date,
+      dateLabel: cleanText(body.dateLabel, 48) || date,
+      readTime: cleanText(body.readTime, 32) || estimateReadTime(contentArr),
       excerpt: cleanText(body.excerpt, 600, { multiline: true }),
       content: contentArr,
+      tags: sanitizeTagsArray(body.tags, 10),
+      status,
+      publishAt,
       sortOrder
     }
   };
@@ -229,6 +270,15 @@ export function validateGhostSecInput(body) {
   const bannerCheck = sanitizeImageUrl(body.banner, { allowEmpty: true });
   if (!bannerCheck.ok) return { ok: false, error: "URL banner GhostSec: " + bannerCheck.error };
 
+  const waCheck = sanitizeUrl(body.whatsappChannelUrl, { allowEmpty: true, allowRelative: false });
+  if (!waCheck.ok) return { ok: false, error: "URL saluran WhatsApp: " + waCheck.error };
+
+  const webCheck = sanitizeUrl(body.websiteUrl, { allowEmpty: true, allowRelative: false });
+  if (!webCheck.ok) return { ok: false, error: "URL website GhostSec: " + webCheck.error };
+
+  const dcCheck = sanitizeUrl(body.discordUrl, { allowEmpty: true, allowRelative: false });
+  if (!dcCheck.ok) return { ok: false, error: "URL Discord GhostSec: " + dcCheck.error };
+
   const rawAccent = cleanText(body.accentColor, 16);
   const accentColor = HEX_COLOR_RE.test(rawAccent) ? rawAccent.toLowerCase() : "#dc2626";
 
@@ -242,6 +292,60 @@ export function validateGhostSecInput(body) {
       const icon = ICON_SLUG_RE.test(rawIcon) ? rawIcon : "shield";
       if (!title && !text) continue;
       features.push({ title, text, icon });
+    }
+  }
+
+  const rules = [];
+  if (Array.isArray(body.rules)) {
+    for (const r of body.rules.slice(0, 20)) {
+      if (!r || typeof r !== "object") continue;
+      const title = cleanText(r.title, 100);
+      const text = cleanText(r.text, 500, { multiline: true });
+      if (!title && !text) continue;
+      rules.push({ title, text });
+    }
+  }
+
+  const team = [];
+  if (Array.isArray(body.team)) {
+    for (const t of body.team.slice(0, 20)) {
+      if (!t || typeof t !== "object") continue;
+      const tName = cleanText(t.name, 80);
+      if (!tName) continue;
+      const av = sanitizeImageUrl(t.avatar, { allowEmpty: true });
+      team.push({
+        name: tName,
+        role: cleanText(t.role, 80),
+        handle: cleanText(t.handle, 60),
+        avatar: av.ok && av.value ? av.value : "assets/logo.png"
+      });
+    }
+  }
+
+  const changelog = [];
+  if (Array.isArray(body.changelog)) {
+    for (const c of body.changelog.slice(0, 30)) {
+      if (!c || typeof c !== "object") continue;
+      const title = cleanText(c.title, 120);
+      const notes = cleanText(c.notes, 600, { multiline: true });
+      if (!title && !notes) continue;
+      changelog.push({
+        version: cleanText(c.version, 24),
+        date: cleanText(c.date, 32),
+        title,
+        notes
+      });
+    }
+  }
+
+  const faqs = [];
+  if (Array.isArray(body.faqs)) {
+    for (const f of body.faqs.slice(0, 20)) {
+      if (!f || typeof f !== "object") continue;
+      const q = cleanText(f.q, 200);
+      const a = cleanText(f.a, 1000, { multiline: true });
+      if (!q && !a) continue;
+      faqs.push({ q, a });
     }
   }
 
@@ -280,15 +384,34 @@ export function validateGhostSecInput(body) {
     }
   }
 
+  const manualFollowers = Number.isFinite(Number(body.manualFollowers))
+    ? Math.max(0, Math.min(100_000_000, Math.trunc(Number(body.manualFollowers))))
+    : 0;
+  const minFollowersThreshold = Number.isFinite(Number(body.minFollowersThreshold))
+    ? Math.max(0, Math.min(1_000_000, Math.trunc(Number(body.minFollowersThreshold))))
+    : 50;
+
   return {
     ok: true,
     data: {
       name,
       tagline: cleanText(body.tagline, 180),
+      subtitleEs: cleanText(body.subtitleEs, 180),
       description: cleanText(body.description, 2000, { multiline: true }),
-      banner: bannerCheck.value || "assets/banners/ghostsec.jpg",
+      about: cleanText(body.about, 3000, { multiline: true }),
+      banner: bannerCheck.value || "assets/banners/ghostsec.webp",
       accentColor,
+      whatsappChannelUrl: waCheck.value,
+      websiteUrl: webCheck.value,
+      discordUrl: dcCheck.value,
+      manualFollowers,
+      showStats: body.showStats !== false && body.showStats !== 0,
+      minFollowersThreshold,
       features,
+      rules,
+      team,
+      changelog,
+      faqs,
       links,
       gallery
     }
@@ -347,6 +470,48 @@ export function validateProfileInput(body) {
     }
   }
 
+  const timeline = [];
+  if (Array.isArray(body.timeline)) {
+    for (const t of body.timeline.slice(0, 20)) {
+      if (!t || typeof t !== "object") continue;
+      const title = cleanText(t.title, 120);
+      if (!title) continue;
+      timeline.push({
+        year: cleanText(t.year, 24),
+        title,
+        org: cleanText(t.org, 80),
+        description: cleanText(t.description, 600, { multiline: true })
+      });
+    }
+  }
+
+  const testimonials = [];
+  if (Array.isArray(body.testimonials)) {
+    for (const tm of body.testimonials.slice(0, 20)) {
+      if (!tm || typeof tm !== "object") continue;
+      const quote = cleanText(tm.quote, 600, { multiline: true });
+      const name = cleanText(tm.name, 80);
+      if (!quote || !name) continue;
+      testimonials.push({
+        name,
+        role: cleanText(tm.role, 80),
+        quote
+      });
+    }
+  }
+
+  const techStack = [];
+  if (Array.isArray(body.techStack)) {
+    for (const ts of body.techStack.slice(0, 30)) {
+      if (!ts || typeof ts !== "object") continue;
+      const name = cleanText(ts.name, 40);
+      if (!name) continue;
+      const rawIcon = cleanText(ts.icon, 32).toLowerCase();
+      const icon = ICON_SLUG_RE.test(rawIcon) ? rawIcon : "code";
+      techStack.push({ name, icon });
+    }
+  }
+
   return {
     ok: true,
     data: {
@@ -355,7 +520,7 @@ export function validateProfileInput(body) {
       name: cleanText(body.name, 60) || "sipall",
       displayNames,
       handle: cleanText(body.handle, 60) || "@vallxyc",
-      avatar: avatarCheck.value || "assets/avatar.png",
+      avatar: avatarCheck.value || "assets/logo.png",
       status,
       discordUserId: discordUserId || "1439528480692764845",
       discordInvite: inviteCheck.value,
@@ -363,7 +528,79 @@ export function validateProfileInput(body) {
       bio: cleanText(body.bio, 1200, { multiline: true }),
       commissionsLabel: cleanText(body.commissionsLabel, 48) || "commissions",
       discordLabel: cleanText(body.discordLabel, 48) || "discord server",
-      socials
+      socials,
+      timeline,
+      testimonials,
+      techStack
     }
   };
+}
+
+export function validateContactMessage(body) {
+  if (!body || typeof body !== "object") {
+    return { ok: false, error: "Data pesan tidak valid." };
+  }
+  if (cleanText(body.hp || body.website_hp || "", 100)) {
+    return { ok: true, spam: true };
+  }
+  const name = cleanText(body.name, 80);
+  const email = cleanText(body.email, 254);
+  const subject = cleanText(body.subject, 120);
+  const message = cleanText(body.message, 2000, { multiline: true });
+
+  if (!name || name.length < 2) return { ok: false, error: "Nama wajib diisi (minimal 2 karakter)." };
+  if (!EMAIL_RE.test(email)) return { ok: false, error: "Format email tidak valid." };
+  if (!message || message.length < 10) return { ok: false, error: "Pesan minimal 10 karakter." };
+
+  return { ok: true, spam: false, data: { name, email, subject: subject || "Pesan dari Portfolio", message } };
+}
+
+export function validateGuestbookEntry(body) {
+  if (!body || typeof body !== "object") {
+    return { ok: false, error: "Data guestbook tidak valid." };
+  }
+  if (cleanText(body.hp || body.company_hp || "", 100)) {
+    return { ok: true, spam: true };
+  }
+  const name = cleanText(body.name, 60);
+  const message = cleanText(body.message, 500, { multiline: true });
+  const websiteCheck = sanitizeUrl(body.website || "", { allowEmpty: true, allowRelative: false });
+  if (!name || name.length < 2) return { ok: false, error: "Nama wajib diisi (minimal 2 karakter)." };
+  if (!message || message.length < 3) return { ok: false, error: "Pesan minimal 3 karakter." };
+  if (!websiteCheck.ok) return { ok: false, error: "URL website tidak valid." };
+
+  return { ok: true, spam: false, data: { name, message, website: websiteCheck.value } };
+}
+
+export function isValidGuestbookStatus(status) {
+  return ALLOWED_GUESTBOOK_STATUS.has(String(status || "").toLowerCase());
+}
+
+export function detectImageMime(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 12) return null;
+  // PNG magic: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return { mime: "image/png", ext: "png" };
+  }
+  // JPEG magic: FF D8 FF
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return { mime: "image/jpeg", ext: "jpg" };
+  }
+  // WEBP magic: RIFF....WEBP
+  if (
+    buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buffer.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return { mime: "image/webp", ext: "webp" };
+  }
+  return null;
 }

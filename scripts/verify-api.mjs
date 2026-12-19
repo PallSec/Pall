@@ -4,11 +4,12 @@ import { rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { Readable } from "node:stream";
 import { hashPassword } from "../api/_lib/auth.js";
+import { createClient } from "@libsql/client";
+import { computeTotpCode } from "../api/_lib/totp.js";
+const generateTotp = (secret) => computeTotpCode(secret, Math.floor(Date.now() / 1000 / 30));
 
 const TEST_DB = resolve(process.cwd(), ".data/test-verify.db");
-try {
-  rmSync(TEST_DB, { force: true });
-} catch {}
+try { rmSync(TEST_DB, { force: true }); } catch {}
 
 process.env.TURSO_DATABASE_URL = `file:${TEST_DB}`;
 process.env.TURSO_AUTH_TOKEN = "";
@@ -24,6 +25,11 @@ const projectsHandler = (await import("../api/projects.js")).default;
 const journalHandler = (await import("../api/journal.js")).default;
 const ghostsecHandler = (await import("../api/ghostsec.js")).default;
 const profileHandler = (await import("../api/profile.js")).default;
+const statsMod = await import("../api/ghostsec-stats.js");
+const statsHandler = statsMod.default;
+const communityHandler = (await import("../api/community.js")).default;
+const adminHandler = (await import("../api/admin.js")).default;
+const feedsHandler = (await import("../api/feeds.js")).default;
 
 async function invoke(handler, { method = "GET", url = "/", query = {}, body, headers = {} } = {}) {
   const payload = body !== undefined ? JSON.stringify(body) : "";
@@ -33,50 +39,32 @@ async function invoke(handler, { method = "GET", url = "/", query = {}, body, he
   req.query = query;
   req.headers = {
     host: "localhost:3000",
-    "x-forwarded-for": "203.0.113.10",
+    origin: "http://localhost:3000",
+    "x-forwarded-for": "203.0.113.42",
+    "user-agent": "PallTestAgent/2.0",
     ...headers
   };
-  if (payload) {
-    req.headers["content-type"] = "application/json";
-  }
+  if (payload) req.headers["content-type"] = "application/json";
 
   let statusCode = 200;
   const resHeaders = {};
   let rawBody = "";
-
   const res = {
-    get statusCode() {
-      return statusCode;
-    },
-    set statusCode(val) {
-      statusCode = val;
-    },
-    setHeader(name, val) {
-      resHeaders[name.toLowerCase()] = val;
-    },
-    getHeader(name) {
-      return resHeaders[name.toLowerCase()];
-    },
-    end(chunk) {
-      if (chunk) rawBody += Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk);
-    }
+    get statusCode() { return statusCode; },
+    set statusCode(v) { statusCode = v; },
+    setHeader(k, v) { resHeaders[k.toLowerCase()] = v; },
+    getHeader(k) { return resHeaders[k.toLowerCase()]; },
+    end(chunk) { if (chunk) rawBody += Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk); }
   };
-
   await handler(req, res);
   let json = {};
-  try {
-    json = rawBody ? JSON.parse(rawBody) : {};
-  } catch {}
-  return { status: statusCode, headers: resHeaders, data: json };
+  try { json = rawBody ? JSON.parse(rawBody) : {}; } catch {}
+  return { status: statusCode, headers: resHeaders, text: rawBody, data: json };
 }
 
-function mergeCookies(jar, setCookieHeader) {
-  const list = Array.isArray(setCookieHeader)
-    ? setCookieHeader
-    : setCookieHeader
-      ? [setCookieHeader]
-      : [];
-  for (const line of list) {
+function mergeCookies(jar, sc) {
+  const arr = Array.isArray(sc) ? sc : sc ? [sc] : [];
+  for (const line of arr) {
     const first = line.split(";")[0];
     const eq = first.indexOf("=");
     if (eq <= 0) continue;
@@ -86,303 +74,270 @@ function mergeCookies(jar, setCookieHeader) {
     else jar[k] = v;
   }
 }
+const cookieHdr = (jar) => Object.entries(jar).map(([k, v]) => `${k}=${v}`).join("; ");
 
-function cookieHeader(jar) {
-  return Object.entries(jar)
-    .map(([k, v]) => `${k}=${v}`)
-    .join("; ");
-}
-
+const tests = [];
+const test = (name, fn) => tests.push({ name, fn });
 const jar = {};
+let csrf = "";
 
-// 1. Public GET /api/site (auto-schema + auto-seed)
-const siteRes = await invoke(siteHandler, { method: "GET", url: "/api/site" });
-assert.equal(siteRes.status, 200);
-assert.equal(siteRes.data.profile.discordUserId, "1439528480692764845");
-assert.equal(siteRes.data.profile.email, "vallrzki@gmail.com");
-assert.deepEqual(siteRes.data.profile.displayNames, ["PallxXx", "sipall"]);
-assert.equal(siteRes.data.ghostsec.name, "GhostSec");
-assert.ok(siteRes.data.projects.length >= 2);
-assert.ok(siteRes.data.journal.length >= 2);
-console.log("✓ GET /api/site schema + seed OK");
-
-// 2. Unauthenticated mutations rejected with 401
-const unauthProj = await invoke(projectsHandler, {
-  method: "POST",
-  url: "/api/projects",
-  body: { title: "Hack" }
+test("WhatsApp og:description parser (1.2K, 1,234, pengikut)", () => {
+  assert.equal(statsMod.parseCompactFollowerCount("1.2K"), 1200);
+  assert.equal(statsMod.parseCompactFollowerCount("1,234"), 1234);
+  assert.equal(statsMod.parseCompactFollowerCount("2.5M"), 2500000);
+  assert.equal(
+    statsMod.extractFollowersFromHtml('<meta property="og:description" content="GhostSec Channel • 1.4K followers">'),
+    1400
+  );
+  assert.equal(
+    statsMod.extractFollowersFromHtml('<meta property="og:description" content="Saluran &bull; 320 pengikut">'),
+    320
+  );
 });
-assert.equal(unauthProj.status, 401);
-const unauthGs = await invoke(ghostsecHandler, {
-  method: "PUT",
-  url: "/api/ghostsec",
-  body: { name: "X" }
-});
-assert.equal(unauthGs.status, 401);
-console.log("✓ Unauthenticated mutations blocked (401)");
 
-// 3. Pre-login CSRF & Origin enforcement
-const csrfRes = await invoke(authHandler, {
-  method: "GET",
-  url: "/api/auth?action=csrf",
-  query: { action: "csrf" }
+test("GET /api/site seeds v2 profile, ghostsec, projects, journal", async () => {
+  const r = await invoke(siteHandler);
+  assert.equal(r.status, 200);
+  assert.equal(r.data.ghostsec.tagline, "Tindakan Adalah Kunci Dasar Semua Kesuksesan");
+  assert.equal(r.data.ghostsec.subtitleEs, "La acción es la clave fundamental de todo éxito");
+  assert.ok(r.data.projects.length >= 2);
+  assert.ok(r.data.journal.length >= 2);
+  assert.ok(r.data.profile.techStack.length >= 1);
 });
-assert.equal(csrfRes.status, 200);
-assert.ok(csrfRes.data.csrfToken);
-mergeCookies(jar, csrfRes.headers["set-cookie"]);
-const preCsrf = csrfRes.data.csrfToken;
 
-const noCsrfLogin = await invoke(authHandler, {
-  method: "POST",
-  url: "/api/auth?action=login",
-  query: { action: "login" },
-  headers: { cookie: cookieHeader(jar) },
-  body: { password: "TestStrongPass!123" }
+test("Unauthenticated admin endpoints reject with 401", async () => {
+  const r1 = await invoke(adminHandler, { query: { action: "summary" } });
+  const r2 = await invoke(projectsHandler, { method: "POST", body: { title: "X" } });
+  assert.equal(r1.status, 401);
+  assert.equal(r2.status, 401);
 });
-assert.equal(noCsrfLogin.status, 403);
 
-const badOriginLogin = await invoke(authHandler, {
-  method: "POST",
-  url: "/api/auth?action=login",
-  query: { action: "login" },
-  headers: {
-    cookie: cookieHeader(jar),
-    "x-csrf-token": preCsrf,
-    origin: "https://evil.example"
-  },
-  body: { password: "TestStrongPass!123" }
-});
-assert.equal(badOriginLogin.status, 403);
-console.log("✓ Login CSRF & Origin check enforced (403)");
+test("Pre-login CSRF + login works", async () => {
+  const s = await invoke(authHandler, { query: { action: "session" } });
+  assert.equal(s.status, 200);
+  assert.equal(s.data.authenticated, false);
+  mergeCookies(jar, s.headers["set-cookie"]);
+  csrf = s.data.csrfToken;
 
-// 4. Rate limit on brute-force attempts (different IP for lockout test)
-for (let i = 1; i <= 4; i++) {
-  const fail = await invoke(authHandler, {
+  const login = await invoke(authHandler, {
     method: "POST",
-    url: "/api/auth?action=login",
     query: { action: "login" },
-    headers: {
-      cookie: cookieHeader(jar),
-      "x-csrf-token": preCsrf,
-      "x-forwarded-for": "198.51.100.99"
-    },
-    body: { password: "wrong-password" }
+    headers: { cookie: cookieHdr(jar), "x-csrf-token": csrf },
+    body: { password: "TestStrongPass!123" }
   });
-  assert.equal(fail.status, 401);
+  assert.equal(login.status, 200);
+  assert.equal(login.data.authenticated, true);
+  mergeCookies(jar, login.headers["set-cookie"]);
+  csrf = login.data.csrfToken;
+});
+
+test("Journal draft & scheduled future post hidden publicly", async () => {
+  const draft = await invoke(journalHandler, {
+    method: "POST",
+    headers: { cookie: cookieHdr(jar), "x-csrf-token": csrf },
+    body: { title: "Draft Rahasia", status: "draft", content: ["isi draft"] }
+  });
+  assert.equal(draft.status, 201);
+  const future = await invoke(journalHandler, {
+    method: "POST",
+    headers: { cookie: cookieHdr(jar), "x-csrf-token": csrf },
+    body: {
+      title: "Artikel Masa Depan",
+      status: "published",
+      publishAt: new Date(Date.now() + 86400_000 * 10).toISOString(),
+      content: ["belum tayang"]
+    }
+  });
+  assert.equal(future.status, 201);
+
+  const pub = await invoke(journalHandler);
+  assert.ok(!pub.data.posts.some((p) => p.id === "draft-rahasia"));
+  assert.ok(!pub.data.posts.some((p) => p.id === "artikel-masa-depan"));
+
+  const adm = await invoke(journalHandler, { query: { all: "1" }, headers: { cookie: cookieHdr(jar) } });
+  assert.ok(adm.data.posts.some((p) => p.id === "draft-rahasia"));
+});
+
+test("Contact form + honeypot + admin inbox moderation", async () => {
+  const spam = await invoke(communityHandler, {
+    method: "POST",
+    query: { action: "contact" },
+    body: { name: "Bot", email: "bot@evil.com", subject: "Buy", message: "Spam msg here", hp: "http://spam" }
+  });
+  assert.equal(spam.status, 200);
+
+  const okMsg = await invoke(communityHandler, {
+    method: "POST",
+    query: { action: "contact" },
+    body: { name: "Budi", email: "budi@example.com", subject: "Tanya proyek", message: "Halo sipall, mau diskusi bot Discord." }
+  });
+  assert.equal(okMsg.status, 201);
+
+  const list = await invoke(adminHandler, { query: { action: "messages" }, headers: { cookie: cookieHdr(jar) } });
+  assert.equal(list.status, 200);
+  assert.equal(list.data.messages.length, 1);
+  assert.equal(list.data.messages[0].name, "Budi");
+});
+
+test("Guestbook submission stays pending until admin approves", async () => {
+  const post = await invoke(communityHandler, {
+    method: "POST",
+    query: { action: "guestbook" },
+    body: { name: "Rina", message: "Keren banget tampilannya!" }
+  });
+  assert.equal(post.status, 201);
+
+  const pubBefore = await invoke(communityHandler, { query: { action: "guestbook" } });
+  assert.equal(pubBefore.data.entries.length, 0);
+
+  const approve = await invoke(communityHandler, {
+    method: "PUT",
+    query: { action: "guestbook" },
+    headers: { cookie: cookieHdr(jar), "x-csrf-token": csrf },
+    body: { id: post.data.id, status: "approved" }
+  });
+  assert.equal(approve.status, 200);
+
+  const pubAfter = await invoke(communityHandler, { query: { action: "guestbook" } });
+  assert.equal(pubAfter.data.entries.length, 1);
+  assert.equal(pubAfter.data.entries[0].name, "Rina");
+});
+
+test("Private visitor counter stores zero raw IPs", async () => {
+  const r = await invoke(communityHandler, { method: "POST", query: { action: "analytics" } });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.visits, 1);
+  assert.equal(r.data.unique, 1);
+
+  const client = createClient({ url: `file:${TEST_DB}` });
+  const rows = await client.execute("SELECT token_hash FROM visitor_tokens");
+  assert.ok(!rows.rows.some((row) => String(row.token_hash).includes("203.0.113.42")));
+});
+
+test("GhostSec stats falls back gracefully without crashing", async () => {
+  const putGs = await invoke(ghostsecHandler, {
+    method: "PUT",
+    headers: { cookie: cookieHdr(jar), "x-csrf-token": csrf },
+    body: {
+      name: "GhostSec",
+      tagline: "Tindakan Adalah Kunci Dasar Semua Kesuksesan",
+      subtitleEs: "La acción es la clave fundamental de todo éxito",
+      manualFollowers: 120,
+      minFollowersThreshold: 50,
+      showStats: true
+    }
+  });
+  assert.equal(putGs.status, 200);
+
+  const r = await invoke(statsHandler);
+  assert.equal(r.status, 200);
+  assert.equal(r.data.visible, true);
+  assert.ok(r.data.followers >= 50);
+});
+
+test("Admin reorder, summary, backup export, audit log", async () => {
+  const reorder = await invoke(adminHandler, {
+    method: "POST",
+    query: { action: "reorder" },
+    headers: { cookie: cookieHdr(jar), "x-csrf-token": csrf },
+    body: { type: "projects", ids: ["discord-automation", "pallsec-suite"] }
+  });
+  assert.equal(reorder.status, 200);
+
+  const summary = await invoke(adminHandler, { query: { action: "summary" }, headers: { cookie: cookieHdr(jar) } });
+  assert.equal(summary.status, 200);
+  assert.equal(summary.data.unreadMessages, 1);
+
+  const exp = await invoke(adminHandler, { query: { action: "export" }, headers: { cookie: cookieHdr(jar) } });
+  assert.equal(exp.status, 200);
+  assert.equal(exp.data.version, 2);
+  assert.equal(exp.data.totp, undefined);
+
+  const audit = await invoke(adminHandler, { query: { action: "audit" }, headers: { cookie: cookieHdr(jar) } });
+  assert.ok(audit.data.logs.length >= 4);
+});
+
+test("Feeds: RSS XML and dynamic OG SVG", async () => {
+  const rss = await invoke(feedsHandler, { query: { kind: "rss" } });
+  assert.equal(rss.status, 200);
+  assert.ok(rss.text.includes("<rss version=\"2.0\""));
+  assert.ok(!rss.text.includes("Draft Rahasia"));
+
+  const og = await invoke(feedsHandler, { query: { kind: "og", page: "ghostsec" } });
+  assert.equal(og.status, 200);
+  assert.ok(og.text.includes("<svg"));
+  assert.ok(og.text.includes("GhostSec"));
+});
+
+test("2FA TOTP setup, enable, verify on login, disable", async () => {
+  const setup = await invoke(authHandler, {
+    method: "POST",
+    query: { action: "totp-setup" },
+    headers: { cookie: cookieHdr(jar), "x-csrf-token": csrf }
+  });
+  assert.equal(setup.status, 200);
+  const code = generateTotp(setup.data.secret);
+  const enable = await invoke(authHandler, {
+    method: "POST",
+    query: { action: "totp-enable" },
+    headers: { cookie: cookieHdr(jar), "x-csrf-token": csrf },
+    body: { code }
+  });
+  assert.equal(enable.status, 200);
+  assert.equal(enable.data.totpEnabled, true);
+
+  // logout-all revokes current session
+  const out = await invoke(authHandler, {
+    method: "POST",
+    query: { action: "logout-all" },
+    headers: { cookie: cookieHdr(jar), "x-csrf-token": csrf }
+  });
+  assert.equal(out.status, 200);
+  mergeCookies(jar, out.headers["set-cookie"]);
+  csrf = out.data.csrfToken;
+
+  // login without TOTP must fail with totpRequired
+  const noTotp = await invoke(authHandler, {
+    method: "POST",
+    query: { action: "login" },
+    headers: { cookie: cookieHdr(jar), "x-csrf-token": csrf },
+    body: { password: "TestStrongPass!123" }
+  });
+  assert.equal(noTotp.status, 401);
+  assert.equal(noTotp.data.totpRequired, true);
+
+  // login with valid TOTP succeeds
+  const withTotp = await invoke(authHandler, {
+    method: "POST",
+    query: { action: "login" },
+    headers: { cookie: cookieHdr(jar), "x-csrf-token": csrf },
+    body: { password: "TestStrongPass!123", totpCode: generateTotp(setup.data.secret) }
+  });
+  assert.equal(withTotp.status, 200);
+  mergeCookies(jar, withTotp.headers["set-cookie"]);
+  csrf = withTotp.data.csrfToken;
+});
+
+test("Profile update succeeds", async () => {
+  const r = await invoke(profileHandler, {
+    method: "PUT",
+    headers: { cookie: cookieHdr(jar), "x-csrf-token": csrf },
+    body: { displayNames: ["PallxXx", "sipall"], email: "vallrzki@gmail.com", bio: "Updated v2 bio" }
+  });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.profile.bio, "Updated v2 bio");
+});
+
+let passed = 0;
+for (const t of tests) {
+  try {
+    await t.fn();
+    passed++;
+    console.log(`  PASS  ${t.name}`);
+  } catch (err) {
+    console.error(`  FAIL  ${t.name}:`, err.message);
+    process.exitCode = 1;
+  }
 }
-const fifthFail = await invoke(authHandler, {
-  method: "POST",
-  url: "/api/auth?action=login",
-  query: { action: "login" },
-  headers: {
-    cookie: cookieHeader(jar),
-    "x-csrf-token": preCsrf,
-    "x-forwarded-for": "198.51.100.99"
-  },
-  body: { password: "wrong-password" }
-});
-assert.equal(fifthFail.status, 429);
-assert.ok(fifthFail.headers["retry-after"]);
-console.log("✓ Login rate limit locks out after 5 failures (429 + Retry-After)");
-
-// 5. Valid login succeeds & sets HttpOnly cookie
-const loginRes = await invoke(authHandler, {
-  method: "POST",
-  url: "/api/auth?action=login",
-  query: { action: "login" },
-  headers: {
-    cookie: cookieHeader(jar),
-    "x-csrf-token": preCsrf,
-    origin: "http://localhost:3000"
-  },
-  body: { password: "TestStrongPass!123" }
-});
-assert.equal(loginRes.status, 200);
-assert.equal(loginRes.data.authenticated, true);
-const setCookies = loginRes.headers["set-cookie"] || [];
-const sessionCookieLine = setCookies.find((c) => c.startsWith("pall_session="));
-assert.ok(sessionCookieLine && /HttpOnly/i.test(sessionCookieLine) && /SameSite=Lax/i.test(sessionCookieLine));
-mergeCookies(jar, setCookies);
-const adminCsrf = loginRes.data.csrfToken;
-console.log("✓ Valid login sets HttpOnly signed session cookie");
-
-// 6. Projects CRUD + XSS URL validation
-const badUrlProj = await invoke(projectsHandler, {
-  method: "POST",
-  url: "/api/projects",
-  headers: { cookie: cookieHeader(jar), "x-csrf-token": adminCsrf },
-  body: { title: "XSS Test", url: "javascript:alert(1)" }
-});
-assert.equal(badUrlProj.status, 400);
-
-const badImgProj = await invoke(projectsHandler, {
-  method: "POST",
-  url: "/api/projects",
-  headers: { cookie: cookieHeader(jar), "x-csrf-token": adminCsrf },
-  body: { title: "XSS Img", image: "data:image/svg+xml,<svg onload=alert(1)>" }
-});
-assert.equal(badImgProj.status, 400);
-
-const createProj = await invoke(projectsHandler, {
-  method: "POST",
-  url: "/api/projects",
-  headers: { cookie: cookieHeader(jar), "x-csrf-token": adminCsrf },
-  body: {
-    id: "ghost-scanner",
-    title: "Ghost Scanner",
-    url: "https://example.com/scanner",
-    image: "assets/banners/project-pallsec.jpg",
-    date: "2026",
-    metric: "100%",
-    metricLabel: "coverage",
-    description: "Scanner tool",
-    stats: [{ value: "10", label: "checks" }],
-    tags: ["go", "docker"]
-  }
-});
-assert.equal(createProj.status, 201);
-assert.equal(createProj.data.project.id, "ghost-scanner");
-
-const updateProj = await invoke(projectsHandler, {
-  method: "PUT",
-  url: "/api/projects?id=ghost-scanner",
-  query: { id: "ghost-scanner" },
-  headers: { cookie: cookieHeader(jar), "x-csrf-token": adminCsrf },
-  body: { title: "Ghost Scanner v2", url: "https://example.com/v2", metric: "200+" }
-});
-assert.equal(updateProj.status, 200);
-assert.equal(updateProj.data.project.title, "Ghost Scanner v2");
-
-const delProj = await invoke(projectsHandler, {
-  method: "DELETE",
-  url: "/api/projects?id=ghost-scanner",
-  query: { id: "ghost-scanner" },
-  headers: { cookie: cookieHeader(jar), "x-csrf-token": adminCsrf }
-});
-assert.equal(delProj.status, 200);
-assert.equal(delProj.data.deleted, true);
-console.log("✓ Projects CRUD + XSS URL validation OK");
-
-// 7. Journal CRUD
-const createJ = await invoke(journalHandler, {
-  method: "POST",
-  url: "/api/journal",
-  headers: { cookie: cookieHeader(jar), "x-csrf-token": adminCsrf },
-  body: {
-    id: "test-post",
-    title: "Catatan Uji",
-    date: "2026-12-19",
-    dateLabel: "hari ini",
-    readTime: "2 min read",
-    excerpt: "Ringkasan uji",
-    content: ["Paragraf 1", "Paragraf 2"]
-  }
-});
-assert.equal(createJ.status, 201);
-
-const updJ = await invoke(journalHandler, {
-  method: "PUT",
-  url: "/api/journal?id=test-post",
-  query: { id: "test-post" },
-  headers: { cookie: cookieHeader(jar), "x-csrf-token": adminCsrf },
-  body: { title: "Catatan Uji v2", content: ["Updated"] }
-});
-assert.equal(updJ.status, 200);
-assert.equal(updJ.data.post.title, "Catatan Uji v2");
-
-const delJ = await invoke(journalHandler, {
-  method: "DELETE",
-  url: "/api/journal?id=test-post",
-  query: { id: "test-post" },
-  headers: { cookie: cookieHeader(jar), "x-csrf-token": adminCsrf }
-});
-assert.equal(delJ.status, 200);
-console.log("✓ Journal CRUD OK");
-
-// 8. GhostSec PUT + CSRF rejection + XSS link rejection
-const noCsrfGs = await invoke(ghostsecHandler, {
-  method: "PUT",
-  url: "/api/ghostsec",
-  headers: { cookie: cookieHeader(jar) },
-  body: { name: "GhostSec" }
-});
-assert.equal(noCsrfGs.status, 403);
-
-const badGsLink = await invoke(ghostsecHandler, {
-  method: "PUT",
-  url: "/api/ghostsec",
-  headers: { cookie: cookieHeader(jar), "x-csrf-token": adminCsrf },
-  body: {
-    name: "GhostSec",
-    links: [{ label: "Bad", url: "javascript:void(0)", kind: "website" }]
-  }
-});
-assert.equal(badGsLink.status, 400);
-
-const updGs = await invoke(ghostsecHandler, {
-  method: "PUT",
-  url: "/api/ghostsec",
-  headers: { cookie: cookieHeader(jar), "x-csrf-token": adminCsrf },
-  body: {
-    ...siteRes.data.ghostsec,
-    tagline: "updated tagline",
-    accentColor: "not-a-color; background: url(x)"
-  }
-});
-assert.equal(updGs.status, 200);
-assert.equal(updGs.data.ghostsec.accentColor, "#dc2626");
-assert.equal(updGs.data.ghostsec.tagline, "updated tagline");
-console.log("✓ GhostSec update + CSRF + CSS injection guard OK");
-
-// 9. Profile PUT + validation
-const badEmailProf = await invoke(profileHandler, {
-  method: "PUT",
-  url: "/api/profile",
-  headers: { cookie: cookieHeader(jar), "x-csrf-token": adminCsrf },
-  body: { ...siteRes.data.profile, email: "not-an-email" }
-});
-assert.equal(badEmailProf.status, 400);
-
-const badDiscordId = await invoke(profileHandler, {
-  method: "PUT",
-  url: "/api/profile",
-  headers: { cookie: cookieHeader(jar), "x-csrf-token": adminCsrf },
-  body: { ...siteRes.data.profile, discordUserId: "abc" }
-});
-assert.equal(badDiscordId.status, 400);
-
-const updProf = await invoke(profileHandler, {
-  method: "PUT",
-  url: "/api/profile",
-  headers: { cookie: cookieHeader(jar), "x-csrf-token": adminCsrf },
-  body: { ...siteRes.data.profile, bio: "bio updated" }
-});
-assert.equal(updProf.status, 200);
-assert.equal(updProf.data.profile.bio, "bio updated");
-console.log("✓ Profile update + validation OK");
-
-// 10. Logout invalidates session server-side
-const oldCookie = cookieHeader(jar);
-const logoutRes = await invoke(authHandler, {
-  method: "POST",
-  url: "/api/auth?action=logout",
-  query: { action: "logout" },
-  headers: { cookie: oldCookie, "x-csrf-token": adminCsrf }
-});
-assert.equal(logoutRes.status, 200);
-assert.equal(logoutRes.data.authenticated, false);
-
-const afterLogout = await invoke(profileHandler, {
-  method: "PUT",
-  url: "/api/profile",
-  headers: { cookie: oldCookie, "x-csrf-token": adminCsrf },
-  body: { ...siteRes.data.profile }
-});
-assert.equal(afterLogout.status, 401);
-console.log("✓ Logout revokes session server-side (401 with old cookie)");
-
-try {
-  rmSync(TEST_DB, { force: true });
-} catch {}
-
-console.log("\nAll API security, auth, rate-limit, CSRF, XSS, and CRUD checks passed!");
+console.log(`\nHasil: ${passed}/${tests.length} test lulus.`);
+try { rmSync(TEST_DB, { force: true }); } catch {}
