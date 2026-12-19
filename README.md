@@ -102,8 +102,39 @@ npm run generate-logos    # Regenerate semua ukuran logo, favicon, OG & WebP ban
 npm run hash-password -- "password-baru"   # Buat ADMIN_PASSWORD_HASH scrypt
 npm run seed              # Seed database Turso (aman dijalankan berulang)
 npm run test:api          # Uji seluruh 10 endpoint API secara lokal
-npm run check             # Lint sintaks, cek JSON, aset rusak, keamanan statis + API test
+npm run check             # Lint sintaks, cek JSON, vercel.json, aset rusak, keamanan statis + API test
+npm run verify:deploy -- https://domain-kamu.vercel.app   # Verifikasi deployment live
 ```
 
+## Peringatan Keamanan Secret
+> **WAJIB:** Jangan pernah menulis `ADMIN_PASSWORD_HASH`, `SESSION_SECRET`, `TURSO_AUTH_TOKEN`, `BLOB_READ_WRITE_TOKEN`, atau `RESEND_API_KEY` asli ke repo maupun `.env.example`.
+> Buat ulang `ADMIN_PASSWORD_HASH` dan `SESSION_SECRET` secara mandiri:
+> - `npm run hash-password -- "password-baru-minimal-12-karakter"` untuk menghasilkan `ADMIN_PASSWORD_HASH`
+> - `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` untuk `SESSION_SECRET`
+> Simpan seluruh nilai asli **hanya** di **Vercel Project Settings → Environment Variables** (dan `.env.local` lokal yang di-ignore Git).
+
 ## Struktur Serverless (10 / 12 Batas Vercel Hobby)
-`api/site.js`, `api/auth.js`, `api/projects.js`, `api/journal.js`, `api/ghostsec.js`, `api/profile.js`, `api/ghostsec-stats.js`, `api/community.js` (rewrite: `/api/contact`, `/api/guestbook`, `/api/analytics`), `api/admin.js` (rewrite: `/api/admin/:action`), `api/feeds.js` (rewrite: `/rss.xml`, `/api/og`).
+`api/site.js` (termasuk rewrite `/api/version` → `/api/site?action=version`), `api/auth.js`, `api/projects.js`, `api/journal.js`, `api/ghostsec.js`, `api/profile.js`, `api/ghostsec-stats.js`, `api/community.js` (rewrite: `/api/contact`, `/api/guestbook`, `/api/analytics`), `api/admin.js` (rewrite: `/api/admin/:action`), `api/feeds.js` (rewrite: `/rss.xml`, `/api/og`).
+
+## Verifikasi Deployment
+Setelah deploy ke Vercel, jalankan:
+```bash
+npm run verify:deploy -- https://domain-kamu.vercel.app
+```
+Skrip memeriksa:
+1. `/` mengembalikan `200 OK`.
+2. `/sw.js` mengembalikan `200 OK`, berisi logika cache dinamis (`pallxxx-` + `/api/version`), dan header `Cache-Control` `no-cache`/`no-store`.
+3. `/404.html` mengembalikan `200 OK` (otomatis mengikuti redirect `308` ke `/404` bila `cleanUrls: true`).
+4. `/manifest.webmanifest` berupa JSON valid dengan `name` dan `icons`.
+5. `/robots.txt` dan `/sitemap.xml` mengembalikan `200 OK` dengan isi valid.
+6. `/api/version` memiliki header `Cache-Control: no-store` dan `commit` (7 karakter) cocok dengan `git rev-parse --short=7 HEAD` lokal.
+7. `/admin` mengembalikan `200 OK` dan memiliki proteksi `noindex` (`X-Robots-Tag` atau `<meta name="robots">`).
+
+## Troubleshooting deploy
+- **Cek commit aktif**: buka `/api/version` di browser atau lihat penanda versi kecil di pojok kiri bawah halaman publik (`v2.1 · <sha>`) serta footer halaman `/admin`. Pastikan 7 karakter commit sama dengan commit terbaru di GitHub (`git rev-parse --short=7 HEAD`).
+- **Tampilan masih versi lama / logo lama**:
+  - Service Worker sekarang memakai nama cache dinamis dari `/api/version` (`pallxxx-<sha>`), menghapus cache lama saat aktif, dan menampilkan toast *"Versi baru tersedia, muat ulang"*.
+  - Jika browser masih menahan aset lama dari versi sebelumnya, buka **DevTools → Application → Service Workers → Unregister**, lalu **Storage → Clear site data**, dan lakukan hard refresh (`Ctrl+Shift+R` / `Cmd+Shift+R`).
+- **Redeploy tanpa build cache di Vercel**: di **Vercel Dashboard → Deployments → pilih deployment terbaru → ⋮ → Redeploy**, pastikan opsi **"Use existing Build Cache"** **tidak dicentang**. Cek juga **Settings → General**: Framework Preset = **Other**, Build Command = kosong, Output Directory = `.` (sesuai `vercel.json`).
+- **Domain production vs link per-deployment**: link unik seperti `project-abc123.vercel.app` selalu mengarah ke snapshot deployment tertentu. Pastikan kamu mengecek domain production utama (mis. `ghostsec.web.id` atau `<project>.vercel.app`) dan domain tersebut sudah menunjuk ke deployment terbaru dari branch `main`.
+

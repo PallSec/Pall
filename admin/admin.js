@@ -135,16 +135,44 @@
     });
   }
 
+  async function loadAdminVersion() {
+    try {
+      const res = await fetch("/api/version", { cache: "no-store" });
+      if (!res.ok) return;
+      const info = await res.json();
+      const ver = String(info.version || "2.1.0").replace(/\.0$/, "");
+      const commit = String(info.commit || "local").slice(0, 7);
+      const env = String(info.env || "");
+      const tag = commit !== "local" ? commit : ver;
+      const el = $("#admin-version");
+      if (el) {
+        const parts = [`v${ver}`, commit];
+        if (env) parts.push(env);
+        el.textContent = parts.join(" · ");
+        if (info.deployedAt) el.title = `Deploy: ${info.deployedAt}`;
+      }
+      ["#login-logo", "#dash-logo"].forEach((sel) => {
+        const img = $(sel);
+        if (img && (img.getAttribute("src") || "").includes("logo.png")) {
+          img.src = `/assets/logo.png?v=${encodeURIComponent(tag)}`;
+        }
+      });
+    } catch {
+      /* offline or local static mode */
+    }
+  }
+
   async function boot() {
     ["#login-logo", "#dash-logo"].forEach((sel) => {
       const el = $(sel);
       if (el) {
         el.addEventListener("error", function onErr() {
           el.removeEventListener("error", onErr);
-          el.src = "/assets/icon.png";
+          el.src = "/assets/icon.png?v=2.1";
         });
       }
     });
+    loadAdminVersion();
 
     try {
       const session = await api("/api/auth/session");

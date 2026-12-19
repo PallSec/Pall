@@ -15,10 +15,10 @@
     <link rel="alternate" type="application/rss+xml" title="PallxXx · Journal RSS" href="/rss.xml">
 
     <!-- Icons & PWA -->
-    <link rel="icon" href="favicon.ico" sizes="any">
-    <link rel="icon" id="site-favicon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
-    <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png">
-    <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+    <link rel="icon" href="favicon.ico?v=2.1" sizes="any">
+    <link rel="icon" id="site-favicon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=2.1">
+    <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png?v=2.1">
+    <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=2.1">
     <link rel="manifest" href="manifest.webmanifest">
 
     <!-- Open Graph -->
@@ -85,9 +85,9 @@
       }
     </script>
 
-    <link rel="stylesheet" href="styles.css">
-    <script src="config.js" defer></script>
-    <script src="app.js" defer></script>
+    <link rel="stylesheet" href="styles.css?v=2.1">
+    <script src="config.js?v=2.1" defer></script>
+    <script src="app.js?v=2.1" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#tabs">Lewati ke konten utama</a>
@@ -95,7 +95,7 @@
     <!-- Initial logo loading screen (auto-fades quickly on load) -->
     <div class="splash-screen" id="splash-screen" aria-hidden="true">
       <div class="splash-inner">
-        <img src="assets/logo.png" alt="" width="72" height="72" class="splash-logo">
+        <img src="assets/logo.png?v=2.1" alt="" width="72" height="72" class="splash-logo">
         <span class="splash-bar"><span class="splash-bar-fill"></span></span>
       </div>
     </div>
@@ -106,6 +106,7 @@
       <div class="frame-vignette" aria-hidden="true"></div>
       <header class="site-header" id="site-header"></header>
       <main id="tabs" tabindex="-1"></main>
+      <footer class="site-version-foot" id="site-version" aria-label="Versi aplikasi">v2.1</footer>
       <div id="modal-root"></div>
       <div id="player-root"></div>
       <div id="lightbox-root"></div>

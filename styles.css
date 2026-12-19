@@ -3834,3 +3834,41 @@ body.konami-mode .profile-name {
   text-shadow: 0 0 22px rgba(220, 38, 38, 0.6);
 }
 
+/* ---------- version badge & SW update toast ---------- */
+.site-version-foot {
+  position: fixed;
+  left: 20px;
+  bottom: 18px;
+  z-index: 30;
+  padding: 3px 8px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(9, 9, 11, 0.55);
+  color: rgba(255, 255, 255, 0.42);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+.toast-update {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+  border-color: rgba(220, 38, 38, 0.45);
+}
+.toast-update-btn {
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 99px;
+  background: #dc2626;
+  color: #fff;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.toast-update-btn:hover {
+  background: #ef4444;
+}
+

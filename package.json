@@ -9,6 +9,7 @@
     "hash-password": "node scripts/hash-password.mjs",
     "generate-logos": "node scripts/generate-logos.mjs",
     "test:api": "node scripts/verify-api.mjs",
+    "verify:deploy": "node scripts/verify-deploy.mjs",
     "check": "node scripts/check.mjs"
   },
   "dependencies": {
